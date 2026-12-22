@@ -415,7 +415,7 @@ namespace Kontext
     class Hub
     {
         readonly App app; public readonly Window Window; readonly ListBox nav; readonly TextBox find;
-        readonly string[] pages = { "PageHome", "PageCards", "PageApps", "PageJob", "PageSettings", "PageHelp" };
+        readonly string[] pages = { "PageHome", "PageCards", "PageApps", "PageJob", "PageSettings", "PageHelp", "PageStories", "PageStory" };
         public const string HelpPage = "How to use";
         const string NeedsPage = "Needs you";
         static readonly string[] Statuses = { "To research", "Preparing", "Applied", "Interview", "Offer", "Rejected", "Closed" };
@@ -435,14 +435,14 @@ namespace Kontext
             Window.PreviewKeyDown += (o, e) =>
             {
                 if ((e.Key == Key.F || e.Key == Key.K) && Keyboard.Modifiers == ModifierKeys.Control) { find.Focus(); find.SelectAll(); e.Handled = true; }
-                if (e.Key == Key.Escape) { if (Get<Border>("Editor").Visibility == Visibility.Visible) CloseEditor(); else if (find.Text != "") find.Text = ""; else if (nav.SelectedItem == null) ShowPage(page); }
+                if (e.Key == Key.Escape) { if (Get<Border>("Editor").Visibility == Visibility.Visible) CloseEditor(); else if (find.Text != "") find.Text = ""; else if (nav.SelectedItem == null) Back(); }
             };
             nav.SelectionChanged += (o, e) => { var n = nav.SelectedItem as NavItem; if (n != null && !syncing) { find.Text = ""; ShowPage(n.Page); } };
             find.TextChanged += (o, e) => { if (find.Text.Trim().Length > 0) ShowSearch(); else ShowPage(page); };
             Window.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(RowButton));
             toastTimer.Tick += (o, e) => { toastTimer.Stop(); Get<Border>("Toast").Visibility = Visibility.Collapsed; };
 
-            On("Add", () => Edit(null)); On("EdCancel", CloseEditor); On("EdSave", SaveEntry); On("EdDelete", DeleteEntry);
+            On("Add", () => Edit(null)); On("StoriesAdd", () => Edit(null)); On("EdCancel", CloseEditor); On("EdSave", SaveEntry); On("EdDelete", DeleteEntry);
             Get<TextBox>("Job").TextChanged += (o, e) => CheckJob();
             On("SetSave", FinishSetUp);
             BuildApps(); BuildSettings();
@@ -488,9 +488,118 @@ namespace Kontext
             else
             {
                 var name = p.Substring(4);
+                if (s.In(name).Any(e => !string.IsNullOrWhiteSpace(e.story))) { Stories(name); if (moved) Enter("PageStories"); return; }
                 Cards(name, name == Store.ResumeCategory ? "Read live from your résumé file. Copy gives plain text; LaTeX gives the original source. If you edit in Overleaf, update that file to match." : name == "LaTeX blocks" ? "Ready to paste into Overleaf." : name == "Cover letter" || name == "Messages" ? "{company} and {role} come from the application marked “Use in templates”." : "", s.In(name));
             }
             if (moved) Enter(pages.First(x => Get<FrameworkElement>(x).Visibility == Visibility.Visible));
+        }
+
+        // On a detail page nothing is selected, so a click on the menu item leads back.
+        void Leave() { syncing = true; nav.SelectedItem = null; syncing = false; }
+        void Back() { ShowPage(page); }
+
+        // ---- revision notes
+        static readonly Random random = new Random();
+        Brush Res(string name) { return (Brush)Application.Current.Resources[name]; }
+        TextBlock Words(string text, double size, string brush, double top) { return new TextBlock { Text = text, FontSize = size, Foreground = Res(brush), TextWrapping = TextWrapping.Wrap, LineHeight = size * 1.55, Margin = new Thickness(0, top, 0, 0) }; }
+        Button Act(string text, string style, Action act)
+        {
+            var b = new Button { Content = text, Margin = new Thickness(0, 0, 8, 0) };
+            if (style != null) b.Style = (Style)Application.Current.Resources[style];
+            b.Click += (o, e) => act(); return b;
+        }
+        static Glow Card(UIElement child, string fill) { return new Glow { Fill = (Brush)new BrushConverter().ConvertFromString(fill), Radius = 14, Child = child }; }
+
+        void Stories(string category)
+        {
+            var all = app.Store.In(category).ToList(); var told = all.Where(e => !string.IsNullOrWhiteSpace(e.story)).ToList(); var rest = all.Except(told).ToList();
+            Get<TextBlock>("StoriesTitle").Text = category;
+            var quiz = Get<Border>("StoriesQuiz"); quiz.Child = QuizCard(Story.Questions(told), false);
+            quiz.Visibility = quiz.Child == null ? Visibility.Collapsed : Visibility.Visible;
+            var list = Get<ItemsControl>("Stories"); list.Items.Clear();
+            foreach (var x in told)
+            {
+                var e = x; var p = new StackPanel();
+                p.Children.Add(new TextBlock { Text = e.title, FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+                var line = Story.Part(e, "In one line"); p.Children.Add(Words(line == "" ? e.OneLine : line, 13.5, "Dim", 6));
+                var foot = string.Join("   ", Story.Parse(Story.Part(e, "Facts")).SelectMany(s => s.Lines).Take(2).Select(f => f.Substring(f.IndexOf(':') + 1).Trim()));
+                if (foot != "") p.Children.Add(Words(foot, 12, "Accent", 10));
+                var b = new Button { Content = p, Style = (Style)Application.Current.Resources["Tile"], Padding = new Thickness(18, 16, 18, 16), VerticalContentAlignment = VerticalAlignment.Top };
+                System.Windows.Automation.AutomationProperties.SetName(b, e.title);
+                b.Click += (o, a) => OpenStory(e); list.Items.Add(b);
+            }
+            Get<TextBlock>("StoriesRest").Visibility = rest.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            Get<ItemsControl>("StoriesRows").ItemsSource = rest;
+            Get<ScrollViewer>("PageStories").ScrollToTop(); Only("PageStories");
+        }
+
+        // One question at a time, answer hidden until asked for.
+        UIElement QuizCard(List<Quiz> questions, bool home)
+        {
+            if (questions.Count == 0) return null;
+            var deck = questions.OrderBy(q => random.Next()).ToList(); var at = 0;
+            var from = Words("", 12.5, "Accent", 0); var ask = Words("", home ? 25 : 21, "Ink", 8); ask.FontWeight = FontWeights.SemiBold; ask.LineHeight = home ? 33 : 29; ask.FontFamily = (FontFamily)Application.Current.Resources["Display"];
+            var answer = Words("", 15, "Ink", 12); var bar = new WrapPanel { Margin = new Thickness(0, 18, 0, 0) };
+            Button reveal = null; Action show = () => { from.Text = "Can you answer this?   " + deck[at].From.title; ask.Text = deck[at].Question; answer.Text = "Say your answer out loud first, then check."; answer.Foreground = Res("Dim"); reveal.Visibility = Visibility.Visible; };
+            reveal = Act("Show answer", "Primary", () => { answer.Text = deck[at].Answer == "" ? "No answer written yet. Open the notes and add yours." : deck[at].Answer; answer.Foreground = Res("Ink"); reveal.Visibility = Visibility.Collapsed; Motion.Enter(answer, 180, 8); });
+            bar.Children.Add(reveal); bar.Children.Add(Act("Next question", null, () => { at = (at + 1) % deck.Count; show(); Motion.Enter(ask, 160, 8); })); bar.Children.Add(Act("Open notes", "Quiet", () => { if (home) page = "cat:" + deck[at].From.category; OpenStory(deck[at].From); }));
+            show();
+            var p = new DockPanel { Margin = new Thickness(24, 20, 24, 20), LastChildFill = false };
+            foreach (var x in new UIElement[] { from, ask, answer }) { DockPanel.SetDock(x, Dock.Top); p.Children.Add(x); }
+            DockPanel.SetDock(bar, Dock.Bottom); p.Children.Add(bar);
+            var g = Card(p, "#050505"); g.Radius = 18;
+            g.Fill = new RadialGradientBrush(Color.FromRgb(0x0C, 0x2E, 0x31), Color.FromRgb(5, 5, 5)) { Center = new Point(1, 0), GradientOrigin = new Point(1, 0), RadiusX = .85, RadiusY = 1.25 };
+            return g;
+        }
+
+        void OpenStory(Entry e)
+        {
+            var body = Get<StackPanel>("StoryBody"); body.Children.Clear();
+            var back = Act("‹  " + e.category, "Quiet", Back); back.HorizontalAlignment = HorizontalAlignment.Left; back.Margin = new Thickness(-9, 0, 0, 6); body.Children.Add(back);
+            body.Children.Add(new TextBlock { Text = e.title, Style = (Style)Window.Resources["H1"], FontSize = 32, TextWrapping = TextWrapping.Wrap });
+            var say = Story.Part(e, "Say it in 30 seconds"); var link = System.Text.RegularExpressions.Regex.Match(e.Shown, @"https?://\S+").Value;
+            var acts = new WrapPanel { Margin = new Thickness(0, 14, 0, 4) };
+            if (say != "") acts.Children.Add(Act("Copy the 30-second answer", null, () => Toast(App.Copy(say) ? "Copied" : "The clipboard is busy. Try again.")));
+            if (link != "") acts.Children.Add(Act("Open on the web", null, () => OpenLink(link)));
+            acts.Children.Add(Act("Edit notes", "Quiet", () => Edit(e)));
+            foreach (var s in Story.Parse(e.story))
+            {
+                if (s.Head == "In one line") { body.Children.Add(Words(s.Text, 17, "Dim", 4)); body.Children.Add(acts); acts = null; continue; }
+                if (s.Head == "Facts")
+                {
+                    var chips = new WrapPanel { Margin = new Thickness(0, 8, 0, 4) };
+                    foreach (var f in s.Lines) chips.Children.Add(new Border { BorderBrush = Res("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 5, 12, 6), Margin = new Thickness(0, 0, 8, 8), Child = new TextBlock { Text = f, FontSize = 12.5, Foreground = Res("Dim") } });
+                    body.Children.Add(chips); continue;
+                }
+                var warn = s.Head == "Be honest about"; var star = s.Head == "Say it in 30 seconds"; var p = new StackPanel { Margin = new Thickness(22, 17, 22, 19) };
+                p.Children.Add(new TextBlock { Text = s.Head, FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Res(warn ? "Warn" : star ? "Accent" : "Ink"), TextWrapping = TextWrapping.Wrap });
+                TextBlock hidden = null;
+                foreach (var l in s.Lines)
+                {
+                    if (l.StartsWith("Q:"))
+                    {
+                        var a = hidden = Words("", 14.5, "Dim", 2); a.Visibility = Visibility.Collapsed; a.Margin = new Thickness(10, 0, 0, 8);
+                        var q = new Button { Content = new TextBlock { Text = l.Substring(2).Trim(), TextWrapping = TextWrapping.Wrap, FontSize = 14.5, Foreground = Res("Ink") }, Style = (Style)Application.Current.Resources["Quiet"], HorizontalContentAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 7, 0, 0), ToolTip = "Show or hide the answer" };
+                        q.Click += (o, x) => a.Visibility = a.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+                        System.Windows.Automation.AutomationProperties.SetName(q, l.Substring(2).Trim());
+                        p.Children.Add(q); p.Children.Add(a);
+                    }
+                    else if (l.StartsWith("A:") && hidden != null) hidden.Text = (hidden.Text + " " + l.Substring(2).Trim()).Trim();
+                    else p.Children.Add(Line(l, star, s.Head == "Words to know"));
+                }
+                if (s.Lines.Any(l => l.StartsWith("Q:"))) p.Children.Insert(1, Words("Answer each one first, then click it to check.", 12.5, "Dim", 2));
+                var card = Card(p, star ? "#071B1D" : "#070707"); card.Margin = new Thickness(0, 12, 0, 0); body.Children.Add(card);
+            }
+            if (acts != null) body.Children.Insert(2, acts);
+            Get<ScrollViewer>("PageStory").ScrollToTop(); Only("PageStory"); Enter("PageStory"); Leave();
+        }
+
+        UIElement Line(string l, bool big, bool term)
+        {
+            var t = Words("", big ? 16.5 : 14.5, "Ink", 7); var at = l.IndexOf(':');
+            if (term && at > 0) { t.Inlines.Add(new Run(l.Substring(0, at)) { Foreground = Res("Accent") }); t.Inlines.Add(new Run("   " + l.Substring(at + 1).Trim()) { Foreground = Res("Dim") }); return t; }
+            if (!l.StartsWith("- ")) { t.Text = l; return t; }
+            var d = new DockPanel(); t.Text = l.Substring(2); var dot = Words("•", 14.5, "Accent", 7); dot.Width = 18; d.Children.Add(dot); d.Children.Add(t); return d;
         }
 
         void Cards(string title, string note, IEnumerable<Entry> list)
@@ -581,7 +690,7 @@ namespace Kontext
             {
                 Cards(skill.Skill, skill.Entries.Count > 0 ? "Your work that names it. This is what to talk about." : "None of your projects, jobs, papers or open source entries name this. If you used it somewhere, edit that entry and say how. If not, be ready for the question or take it off your skills.",
                     skill.Entries.Count > 0 ? skill.Entries : app.Store.In("Skills").Where(x => JobCheck.Names(x, skill.Skill, false)));
-                syncing = true; nav.SelectedItem = null; syncing = false; // so a click on Home leads back
+                Leave();
                 return;
             }
             var en = b == null ? null : b.DataContext as Entry;
@@ -613,7 +722,7 @@ namespace Kontext
             var cat = Get<ComboBox>("EdCat"); cat.ItemsSource = app.Store.categories.Select(c => c.name).Where(n => n != Store.ResumeCategory).ToList();
             cat.SelectedItem = e != null ? e.category : page.StartsWith("cat:") ? page.Substring(4) : app.Store.categories[0].name;
             Get<TextBox>("EdTitle").Text = e == null ? "" : e.title; Get<TextBox>("EdText").Text = e == null ? "" : e.text ?? ""; Get<TextBox>("EdTex").Text = e == null ? "" : e.tex ?? "";
-            Get<TextBox>("EdKeys").Text = e == null ? "" : e.keys ?? ""; Get<TextBox>("EdNote").Text = e == null ? "" : e.note ?? "";
+            Get<TextBox>("EdKeys").Text = e == null ? "" : e.keys ?? ""; Get<TextBox>("EdNote").Text = e == null ? "" : e.note ?? ""; Get<TextBox>("EdStory").Text = e == null ? "" : e.story ?? "";
             Get<TextBox>("EdNewCat").Text = ""; Get<FrameworkElement>("EdTexBox").Visibility = Entry.TexOn ? Visibility.Visible : Visibility.Collapsed;
             Get<CheckBox>("EdCheck").IsChecked = e != null && e.status == "check"; Get<CheckBox>("EdPin").IsChecked = e != null && e.pin;
             Get<Button>("EdDelete").Visibility = e == null ? Visibility.Hidden : Visibility.Visible;
@@ -628,14 +737,14 @@ namespace Kontext
             Func<string, string> t = n => Get<TextBox>(n).Text.Replace("\r", "").Trim('\n', ' ');
             var err = Get<TextBlock>("EdError");
             if (t("EdTitle") == "") { err.Text = "Give it a name first."; return; }
-            var no = Guard.Refuse(t("EdTitle"), t("EdText")) ?? Guard.Refuse("", t("EdTex")) ?? Guard.Refuse("", t("EdNote"));
+            var no = Guard.Refuse(t("EdTitle"), t("EdText")) ?? Guard.Refuse("", t("EdTex")) ?? Guard.Refuse("", t("EdNote")) ?? Guard.Refuse("", t("EdStory"));
             if (no != null) { err.Text = no + " Kontext does not store those. Use a password manager instead."; return; }
             var list = app.Store.entries; var at = editing == null ? -1 : list.IndexOf(editing);
             var fresh = t("EdNewCat"); var cats = app.Store.categories.ToList();
             var known = cats.FirstOrDefault(c => string.Equals(c.name, fresh, StringComparison.CurrentCultureIgnoreCase));
             if (known != null && known.name == Store.ResumeCategory) { err.Text = "That category is filled from your résumé file. Pick another name."; return; }
             if (fresh != "" && known == null) app.Store.categories.Add(known = new Category { name = fresh, group = "My categories", popup = true });
-            var e = new Entry { category = fresh != "" ? known.name : (string)Get<ComboBox>("EdCat").SelectedItem, title = t("EdTitle"), text = t("EdText"), tex = t("EdTex"), keys = t("EdKeys"), note = t("EdNote"), pin = Get<CheckBox>("EdPin").IsChecked == true };
+            var e = new Entry { category = fresh != "" ? known.name : (string)Get<ComboBox>("EdCat").SelectedItem, title = t("EdTitle"), text = t("EdText"), tex = t("EdTex"), keys = t("EdKeys"), note = t("EdNote"), story = t("EdStory"), pin = Get<CheckBox>("EdPin").IsChecked == true };
             e.status = !e.HasText ? "fill" : Get<CheckBox>("EdCheck").IsChecked == true ? "check" : "";
             var before = list.ToList();
             if (at >= 0) list[at] = e; else list.Add(e);
