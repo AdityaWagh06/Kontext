@@ -24,6 +24,7 @@ namespace Kontext
         public string tex { get; set; }     // optional LaTeX version
         public string keys { get; set; }    // extra words that find this entry, e.g. form labels
         public string note { get; set; }
+        public string story { get; set; }   // revision notes, see Story
         public string status { get; set; }  // "" | "check" (sources disagree) | "fill" (missing)
         public bool pin { get; set; }       // shown on Home
 
@@ -191,7 +192,7 @@ namespace Kontext
         {
             var total = 0;
             var title = Words(e.title); var keys = Words(e.keys); var cat = Words(e.category);
-            var body = (e.Shown + " " + e.note).ToLowerInvariant();
+            var body = (e.Shown + " " + e.note + " " + e.story).ToLowerInvariant();
             foreach (var q in query)
             {
                 var s = title.Contains(q) ? 60 : keys.Contains(q) ? 50 : title.Any(w => w.StartsWith(q)) ? 40
@@ -229,6 +230,46 @@ namespace Kontext
                 }
                 return new { e, s };
             }).Where(x => x.s > 0).OrderByDescending(x => x.s).Take(8).Select(x => x.e).ToList();
+        }
+    }
+
+    // Revision notes are plain text: "# Heading", "- point", "Q: question", "A: answer", "word: meaning". Easy to write by hand.
+    public class Section
+    {
+        public string Head = "";
+        public List<string> Lines = new List<string>();
+        public string Text { get { return string.Join("\n", Lines); } }
+    }
+
+    public class Quiz { public Entry From; public string Question, Answer; }
+
+    public static class Story
+    {
+        public static List<Section> Parse(string text)
+        {
+            var list = new List<Section>();
+            foreach (var raw in (text ?? "").Replace("\r", "").Split('\n'))
+            {
+                var line = raw.Trim();
+                if (line.StartsWith("#")) { list.Add(new Section { Head = line.TrimStart('#', ' ') }); continue; }
+                if (line == "") continue;
+                if (list.Count == 0) list.Add(new Section());
+                list.Last().Lines.Add(line);
+            }
+            return list;
+        }
+
+        public static string Part(Entry e, string head) { return Parse(e.story).Where(s => s.Head.Equals(head, StringComparison.OrdinalIgnoreCase)).Select(s => s.Text).FirstOrDefault() ?? ""; }
+
+        // A question without an answer is still worth asking, so it is kept.
+        public static List<Quiz> Questions(IEnumerable<Entry> entries)
+        {
+            var list = new List<Quiz>();
+            foreach (var e in entries)
+                foreach (var line in Parse(e.story).SelectMany(s => s.Lines))
+                    if (line.StartsWith("Q:")) list.Add(new Quiz { From = e, Question = line.Substring(2).Trim(), Answer = "" });
+                    else if (line.StartsWith("A:") && list.Count > 0 && list.Last().From == e) list.Last().Answer = (list.Last().Answer + " " + line.Substring(2).Trim()).Trim();
+            return list;
         }
     }
 

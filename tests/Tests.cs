@@ -97,6 +97,13 @@ static class Tests
         Check(proof["RAG"].Done.Count == 0 && proof["RAG"].Unfinished.Single() == "Bench", "proof: unfinished work is not proof yet");
         Check(!proof["SQLite"].Claimed && !proof.ContainsKey("Kubernetes"), "proof: used but not claimed, no-map left out");
 
+        // revision notes
+        var st = new Entry { title = "Fix", story = "# In one line\r\nShort.\n\n# They may ask\nQ: Why?\nA: Because.\nA: Really.\nQ: How?" };
+        var qs = Story.Questions(new[] { st, new Entry { title = "None" } });
+        Check(Story.Part(st, "in one line") == "Short." && Story.Parse("no heading").Single().Text == "no heading", "story: sections");
+        Check(qs.Count == 2 && qs[0].Answer == "Because. Really." && qs[1].Answer == "", "story: questions keep their own answers");
+        Check(Search.Find(new[] { st }, "really", 5).Count == 1, "story: searchable");
+
         // a new user
         var nu = Store.Starter(); nu.SetUp("Ada Lovelace", "ada@example.com", "", "London", "", "", "");
         Check(nu.entries.All(x => nu.categories.Any(c => c.name == x.category)), "starter: categories exist");
