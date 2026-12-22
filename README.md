@@ -3,17 +3,26 @@
 A black Windows app with everything about you in one place, and a fast way to put it into any form, email or editor.
 It has no AI and makes no network calls. Your data stays in one file on this PC.
 
-## Run it
+## Install
 
-Double-click `Kontext.exe`. Closing the window leaves it running next to the clock; right-click that icon to exit.
+Run `KontextSetup.exe`. It installs for your user only, so it needs no administrator rights.
+Windows may show "Windows protected your PC" because the file is not signed. If you trust where you got it, choose **More info**, then **Run anyway**.
 
-If the exe is missing, or you changed the code, build it (nothing to install):
+On first start it asks for the details you type into forms most often. Only your name is needed.
+Closing the window leaves Kontext running next to the clock; right-click that icon to exit.
+Remove it in Windows Settings, under Installed apps. Your saved entries stay unless you tick the box to delete them.
+
+Needs 64-bit Windows 10 (1903 or later) or Windows 11.
+
+## Build
+
+Uses the C# compiler that comes with Windows, so there is nothing to install. Exit Kontext first.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-Add `-Test` to run the self-check. Exit Kontext before building.
+This makes `Kontext.exe` and `dist\KontextSetup.exe`. Add `-Test` to run the self-check instead.
 
 ## Put text into any app
 
@@ -40,7 +49,7 @@ Inserting uses the clipboard for under a second, then puts back what you had cop
 ## Suggestions while you type
 
 After three letters, up to three suggestions appear under the cursor. **Ctrl+1**, **Ctrl+2** or **Ctrl+3** accepts one, Esc hides them.
-They come from your entries and from words in this repo's `.md` files.
+They come from your own entries.
 
 Switch them off at the bottom left of the window, in the tray menu, or in Settings. Off removes the keyboard hook.
 Only the current word is held in memory. Nothing you type is saved. Password fields are skipped when the app reports them, and
@@ -48,17 +57,20 @@ if a field cannot be read, nothing is shown. Settings has a list of apps to leav
 
 ## In the window
 
+- **How to use**: the short guide, with a box to practise in.
 - **Home**: days left, one-click copy, and a map of which work uses which skill.
-- **Needs you**: values that are missing, and places where your files disagree.
+- **Needs you**: values that are missing or need checking.
 - **Applications**: mark one with "Use in templates" and `{company}` and `{role}` are filled in for you.
 - **Job check**: paste a job ad to compare its technical terms with your résumé. It matches words only.
-- **Résumé source**: every block of `resume/main.tex`, read live, as plain text or LaTeX. Kontext never writes to that file.
+- **Résumé source**: choose a `.tex` file in Settings to see each block as plain text or LaTeX. Kontext never writes to that file.
 
 Ctrl+K searches everything.
 
 ## Your data
 
-`data/context.json`, ignored by git. **It is not backed up**, so copy it somewhere safe now and then. The previous version is kept as `context.json.bak`.
+Saved in `%APPDATA%\Kontext\context.json`. The previous version is kept as `context.json.bak`.
+It is **not backed up** for you: use **Save a backup** in Settings now and then. A backup holds your personal details, so keep it private.
+If a `data\context.json` file sits next to `Kontext.exe`, that one is used instead. This is the portable mode.
 Do not store passwords, card numbers or government IDs; the editor refuses what it recognises.
 The key `no-map` keeps an entry off the map and out of the job check.
 
@@ -66,4 +78,4 @@ The key `no-map` keeps an entry off the map and out of the job check.
 
 - Apps running as administrator do not accept input from Kontext.
 - Some apps do not report their text cursor. The popup then opens at the mouse, and suggestions stay hidden.
-- After editing in Overleaf, copy the new source into `resume/main.tex` so Kontext shows it.
+- After editing in Overleaf, save the new source over your local `.tex` file so Kontext shows it.
