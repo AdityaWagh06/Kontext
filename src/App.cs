@@ -435,7 +435,7 @@ namespace Kontext
             Window.PreviewKeyDown += (o, e) =>
             {
                 if ((e.Key == Key.F || e.Key == Key.K) && Keyboard.Modifiers == ModifierKeys.Control) { find.Focus(); find.SelectAll(); e.Handled = true; }
-                if (e.Key == Key.Escape) { if (Get<Border>("Editor").Visibility == Visibility.Visible) CloseEditor(); else find.Text = ""; }
+                if (e.Key == Key.Escape) { if (Get<Border>("Editor").Visibility == Visibility.Visible) CloseEditor(); else if (find.Text != "") find.Text = ""; else if (nav.SelectedItem == null) ShowPage(page); }
             };
             nav.SelectionChanged += (o, e) => { var n = nav.SelectedItem as NavItem; if (n != null && !syncing) { find.Text = ""; ShowPage(n.Page); } };
             find.TextChanged += (o, e) => { if (find.Text.Trim().Length > 0) ShowSearch(); else ShowPage(page); };
@@ -580,7 +580,8 @@ namespace Kontext
             if (skill != null)
             {
                 Cards(skill.Skill, skill.Entries.Count > 0 ? "Your work that names it. This is what to talk about." : "None of your projects, jobs, papers or open source entries name this. If you used it somewhere, edit that entry and say how. If not, be ready for the question or take it off your skills.",
-                    skill.Entries.Count > 0 ? skill.Entries : app.Store.In("Skills").Where(x => x.HasText));
+                    skill.Entries.Count > 0 ? skill.Entries : app.Store.In("Skills").Where(x => JobCheck.Names(x, skill.Skill, false)));
+                syncing = true; nav.SelectedItem = null; syncing = false; // so a click on Home leads back
                 return;
             }
             var en = b == null ? null : b.DataContext as Entry;

@@ -62,7 +62,7 @@
               <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding Skills.Count}" Foreground="{StaticResource Accent}" FontSize="15" FontWeight="SemiBold"/><TextBlock Text="{Binding Head}" FontSize="15" FontWeight="SemiBold"/></DockPanel>
               <TextBlock Text="{Binding Note}" Foreground="{StaticResource Dim}" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,8"/>
               <ItemsControl ItemsSource="{Binding Skills}"><ItemsControl.ItemTemplate><DataTemplate>
-                <Button Style="{StaticResource Quiet}" HorizontalContentAlignment="Stretch" Padding="8,5" Margin="-8,0,0,0" ToolTip="{Binding Where}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <Button AutomationProperties.Name="{Binding Skill}" Style="{StaticResource Quiet}" HorizontalContentAlignment="Stretch" Padding="8,5" Margin="-8,0,0,0" ToolTip="{Binding Where}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition/></Grid.ColumnDefinitions>
                   <TextBlock Text="{Binding Skill}" Foreground="{StaticResource Ink}" FontSize="13.5"/><TextBlock Grid.Column="1" Text="{Binding Where}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/></Grid></Button></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
             </StackPanel></k:Glow></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel>
         <TextBlock x:Name="NeedsHead" Style="{StaticResource H2}"/>

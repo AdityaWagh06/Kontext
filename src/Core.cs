@@ -465,7 +465,7 @@ namespace Kontext
             { "MongoDB", "MERN" }, { "Express", "MERN" }, { "React", "MERN" }, { "Node.js", "MERN" }, { "JavaScript", "React|Node.js|MERN" }, { "CSS", "Tailwind" },
             { "PostgreSQL", "Supabase" }, { "Fine-tuning", "Fine-tuned" }, { "Agentic AI", "AI Agent" }, { "RAG", "Retrieval-Augmented Generation" }, { "Git", "PR merged|PRs merged" } };
 
-        static bool Names(Entry e, string term, bool keys)
+        public static bool Names(Entry e, string term, bool keys)
         {
             string other; var all = new[] { term }.Concat(Same.TryGetValue(term, out other) ? other.Split('|') : new string[0]).ToList();
             var text = e.title + "\n" + e.text; var labels = keys ? (e.keys ?? "").ToLowerInvariant().Split(',').Select(k => k.Trim()).ToList() : new List<string>();
