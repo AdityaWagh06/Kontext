@@ -64,7 +64,7 @@ namespace Kontext
         // Portable: a data folder next to the exe wins. An installed copy uses the user's own AppData folder.
         static bool Portable; static string DataPath;
         string ResumePath { get { return !string.IsNullOrEmpty(Store.settings.resumePath) ? Store.settings.resumePath : Portable ? Path.GetFullPath(Path.Combine(Folder, "..", "resume", "main.tex")) : ""; } }
-        public bool Fresh { get { return !File.Exists(DataPath); } }
+        public bool Fresh { get { return Store.entries.Count == 0; } }
 
         public static Stream Resource(string name) { return Assembly.GetExecutingAssembly().GetManifestResourceStream(name); }
         public static Window LoadWindow(string name) { using (var s = Resource(name)) return (Window)XamlReader.Load(s); }
@@ -745,7 +745,7 @@ namespace Kontext
             {
                 if (syncing) return;
                 using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey))
-                    if (((CheckBox)o).IsChecked == true) k.SetValue("Kontext", "\"" + Assembly.GetExecutingAssembly().Location + "\" --tray"); else k.DeleteValue("Kontext", false);
+                    if (((CheckBox)o).IsChecked == true) k.SetValue("Kontext", "\"" + Assembly.GetExecutingAssembly().Location + "\" --tray"); else if (StartsWithWindows(k)) k.DeleteValue("Kontext", false);
             };
             Get<CheckBox>("AutoStart").Checked += auto; Get<CheckBox>("AutoStart").Unchecked += auto;
         }
@@ -765,6 +765,13 @@ namespace Kontext
         }
         static string DateLines(IEnumerable<DateItem> l) { return string.Join("\n", l.Select(x => x.date + " " + x.label)); }
 
+        // Another copy of Kontext may have its own entry, so the path must be ours.
+        static bool StartsWithWindows(Microsoft.Win32.RegistryKey k)
+        {
+            var v = k == null ? null : k.GetValue("Kontext") as string;
+            return v != null && v.IndexOf(Assembly.GetExecutingAssembly().Location, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         void LastAppNote() { Get<TextBlock>("LastApp").Text = app.Hooks.LastApp == "" ? "" : "Last app you typed in: " + app.Hooks.LastApp; }
 
         public void SyncSettings()
@@ -778,7 +785,7 @@ namespace Kontext
             Get<TextBlock>("HotkeyNote").Text = app.HotkeyOk ? "Works in any app. Example: Ctrl+Alt+J" : "This hotkey is not valid or another app uses it. Try Ctrl+Alt+J.";
             Get<TextBlock>("HotkeyNote").Foreground = (Brush)Application.Current.Resources[app.HotkeyOk ? "Dim" : "Warn"];
             Get<TextBlock>("DataNote").Text = app.Store.FilePath + "\nStays on this PC and is not backed up for you. Save a backup now and then.";
-            using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey)) Get<CheckBox>("AutoStart").IsChecked = k != null && k.GetValue("Kontext") != null;
+            using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey)) Get<CheckBox>("AutoStart").IsChecked = StartsWithWindows(k);
             syncing = false;
         }
     }
