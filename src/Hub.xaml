@@ -25,6 +25,7 @@
         <DataTrigger Binding="{Binding note}" Value=""><Setter TargetName="note" Property="Visibility" Value="Collapsed"/></DataTrigger>
         <DataTrigger Binding="{Binding note}" Value="{x:Null}"><Setter TargetName="note" Property="Visibility" Value="Collapsed"/></DataTrigger>
         <DataTrigger Binding="{Binding StatusLabel}" Value=""><Setter TargetName="st" Property="Visibility" Value="Collapsed"/></DataTrigger>
+        <DataTrigger Binding="{Binding NoTex}" Value="True"><Setter TargetName="tex" Property="Visibility" Value="Collapsed"/></DataTrigger>
         <DataTrigger Binding="{Binding IsLong}" Value="True"><Setter TargetName="more" Property="Visibility" Value="Visible"/></DataTrigger>
         <DataTrigger Binding="{Binding IsLink}" Value="True"><Setter TargetName="open" Property="Visibility" Value="Visible"/></DataTrigger>
         <DataTrigger Binding="{Binding Live}" Value="True"><Setter TargetName="edit" Property="Visibility" Value="Collapsed"/></DataTrigger>
@@ -51,7 +52,7 @@
           <StackPanel><TextBlock x:Name="Who" FontFamily="{StaticResource Display}" FontSize="54" FontWeight="SemiBold" Margin="-3,-8,0,0"/><TextBlock x:Name="Tagline" Style="{StaticResource P}" FontSize="15" Margin="0,2,20,0"/></StackPanel>
           <WrapPanel x:Name="Days" Grid.Column="1" VerticalAlignment="Bottom"/></Grid>
         <k:Runway x:Name="Run" Height="96" Margin="0,18,0,0"/>
-        <k:Glow Fill="#030303" Radius="14" Margin="0,16,0,0"><Grid>
+        <k:Glow x:Name="MapBox" Fill="#030303" Radius="14" Margin="0,16,0,0"><Grid>
           <k:SkillMap x:Name="Map" Height="530"/>
           <StackPanel Margin="20,16" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top"><TextBlock Text="Proof map" FontSize="15" FontWeight="SemiBold"/><TextBlock x:Name="MapNote" Foreground="{StaticResource Dim}" FontSize="12.5" Margin="0,2,0,0"/></StackPanel></Grid></k:Glow>
         <TextBlock Text="Copy in one click" Style="{StaticResource H2}"/>
@@ -92,9 +93,41 @@
         <TextBlock x:Name="LastApp" Style="{StaticResource P}" Margin="0,5,0,0"/>
         <TextBlock Text="Windows" Style="{StaticResource H2}"/>
         <CheckBox x:Name="AutoStart" Content="Start Kontext when I sign in"/>
+        <TextBlock Text="Dates on Home" Style="{StaticResource H2}"/>
+        <TextBox x:Name="Dates" Tag="2027-04-01 Move in" AcceptsReturn="True" MinHeight="64" Width="640" HorizontalAlignment="Left"/>
+        <TextBlock Style="{StaticResource P}" Margin="0,5,0,0" Text="One per line: the date, a space, then what happens."/>
+        <TextBlock Text="LaTeX and Overleaf" Style="{StaticResource H2}"/>
+        <CheckBox x:Name="Latex" Content="Show LaTeX versions"/>
+        <StackPanel Orientation="Horizontal" Margin="0,12,0,0"><Button x:Name="PickResume" Content="Choose résumé (.tex)"/><TextBlock x:Name="ResumeNote" Style="{StaticResource P}" Margin="12,0,0,0" VerticalAlignment="Center" MaxWidth="470"/></StackPanel>
         <TextBlock Text="Your data" Style="{StaticResource H2}"/>
-        <TextBlock x:Name="DataNote" Style="{StaticResource P}"/><Button x:Name="ShowFile" Content="Show data file" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+        <TextBlock x:Name="DataNote" Style="{StaticResource P}"/>
+        <StackPanel Orientation="Horizontal" Margin="0,10,0,0"><Button x:Name="Backup" Content="Save a backup" Margin="0,0,8,0"/><Button x:Name="RestoreBackup" Content="Load a backup" Margin="0,0,8,0"/><Button x:Name="ShowFile" Content="Show data file"/></StackPanel>
       </StackPanel></ScrollViewer>
+
+      <ScrollViewer x:Name="PageHelp" VerticalScrollBarVisibility="Auto" Padding="34,26,34,30"><StackPanel MaxWidth="680" HorizontalAlignment="Left">
+        <TextBlock x:Name="HelpTitle" Style="{StaticResource H1}"/>
+        <StackPanel x:Name="SetUp" Width="520" HorizontalAlignment="Left">
+          <TextBlock Style="{StaticResource P}" FontSize="14" Margin="0,6,0,8" Text="Fill in what you type into forms again and again. Only your name is needed now. Everything stays on this PC."/>
+          <TextBlock Text="Full name" Style="{StaticResource FieldName}"/><TextBox x:Name="SetName" AutomationProperties.Name="Full name"/>
+          <TextBlock Text="Email" Style="{StaticResource FieldName}"/><TextBox x:Name="SetEmail" AutomationProperties.Name="Email"/>
+          <TextBlock Text="Phone, with country code" Style="{StaticResource FieldName}"/><TextBox x:Name="SetPhone" AutomationProperties.Name="Phone"/>
+          <TextBlock Text="City" Style="{StaticResource FieldName}"/><TextBox x:Name="SetCity" AutomationProperties.Name="City"/>
+          <TextBlock Text="LinkedIn link" Style="{StaticResource FieldName}"/><TextBox x:Name="SetLinkedIn" AutomationProperties.Name="LinkedIn link"/>
+          <TextBlock Text="Website or GitHub link" Style="{StaticResource FieldName}"/><TextBox x:Name="SetSite" AutomationProperties.Name="Website or GitHub link"/>
+          <TextBlock Text="One line about you" Style="{StaticResource FieldName}"/><TextBox x:Name="SetBio" AutomationProperties.Name="One line about you"/>
+          <TextBlock x:Name="SetError" Foreground="{StaticResource Warn}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+          <Button x:Name="SetSave" Content="Save and continue" Style="{StaticResource Primary}" HorizontalAlignment="Left" Padding="18,9" Margin="0,8,0,0"/></StackPanel>
+        <StackPanel x:Name="HowTo">
+          <TextBlock Text="Put your details into any app" Style="{StaticResource H2}"/>
+          <TextBlock Style="{StaticResource P}" FontSize="14" LineHeight="23"><Run Text="1.  Click in a text field."/><LineBreak/><Run Text="2.  Press the keys below. Or hold Ctrl and right-click the field."/><LineBreak/><Run Text="3.  Type a word to search, or use the arrow keys. Press Enter."/></TextBlock>
+          <Border Background="#0D0D0D" BorderBrush="#3A3A3A" BorderThickness="1" CornerRadius="8" Padding="16,9" HorizontalAlignment="Left" Margin="0,12,0,0"><TextBlock x:Name="HelpKey" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/></Border>
+          <TextBlock Text="Try it here" Style="{StaticResource H2}"/>
+          <TextBox x:Name="Practice" Tag="Click here, then press the keys above" AutomationProperties.Name="Practice field" Height="72" Width="560" AcceptsReturn="True" TextWrapping="Wrap" HorizontalAlignment="Left"/>
+          <TextBlock Text="Suggestions while you type" Style="{StaticResource H2}"/>
+          <TextBlock Style="{StaticResource P}" FontSize="14" LineHeight="23" Text="In other apps, type three letters. Up to three suggestions appear under the cursor. Press Ctrl+1, Ctrl+2 or Ctrl+3 to take one, or Esc to hide them. Switch them off at the bottom left."/>
+          <TextBlock Text="Good to know" Style="{StaticResource H2}"/>
+          <TextBlock Style="{StaticResource P}" FontSize="14" LineHeight="23"><Run Text="Field blocks paste? Press Shift+Enter in the popup and Kontext types it instead."/><LineBreak/><Run Text="Closing this window keeps Kontext running next to the clock. Right-click that icon to exit."/><LineBreak/><Run Text="Do not store passwords, card numbers or ID numbers here."/></TextBlock>
+        </StackPanel></StackPanel></ScrollViewer>
 
       <Border x:Name="Editor" Background="#E6000000" Visibility="Collapsed"><Border Background="#0A0A0A" BorderBrush="#262626" BorderThickness="1,0,0,0" HorizontalAlignment="Right" Width="560"><DockPanel Margin="26,24">
         <TextBlock x:Name="EdHead" DockPanel.Dock="Top" Style="{StaticResource H1}"/>
@@ -102,9 +135,10 @@
         <TextBlock x:Name="EdError" DockPanel.Dock="Bottom" Foreground="{StaticResource Warn}" TextWrapping="Wrap" Margin="0,12,0,0"/>
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="0,0,10,0">
           <TextBlock Text="Category" Style="{StaticResource FieldName}"/><ComboBox x:Name="EdCat"/>
+          <TextBox x:Name="EdNewCat" Tag="Or type a new category" Margin="0,6,0,0"/>
           <TextBlock Text="Name" Style="{StaticResource FieldName}"/><TextBox x:Name="EdTitle"/>
           <TextBlock Text="Text to insert  ({company}, {role} and {today} are filled in for you)" Style="{StaticResource FieldName}"/><TextBox x:Name="EdText" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="110" MaxHeight="260" VerticalScrollBarVisibility="Auto"/>
-          <TextBlock Text="LaTeX version (optional)" Style="{StaticResource FieldName}"/><TextBox x:Name="EdTex" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" MaxHeight="200" VerticalScrollBarVisibility="Auto"/>
+          <StackPanel x:Name="EdTexBox"><TextBlock Text="LaTeX version (optional)" Style="{StaticResource FieldName}"/><TextBox x:Name="EdTex" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" MaxHeight="200" VerticalScrollBarVisibility="Auto"/></StackPanel>
           <TextBlock Text="Form labels that mean this, separated by commas" Style="{StaticResource FieldName}"/><TextBox x:Name="EdKeys" TextWrapping="Wrap"/>
           <TextBlock Text="Note to self (never inserted)" Style="{StaticResource FieldName}"/><TextBox x:Name="EdNote" TextWrapping="Wrap"/>
           <CheckBox x:Name="EdCheck" Content="Still needs checking" Margin="0,16,0,0"/><CheckBox x:Name="EdPin" Content="Show on Home" Margin="0,10,0,0"/></StackPanel></ScrollViewer></DockPanel></Border></Border>

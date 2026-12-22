@@ -44,6 +44,8 @@ namespace Kontext
             using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, "Kontext.Show"))
             {
                 if (!first) { show.Set(); return; }
+                Portable = File.Exists(Path.Combine(Folder, "data", "context.json"));
+                DataPath = Portable ? Path.Combine(Folder, "data", "context.json") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Kontext", "context.json");
                 new App().Start(show, args.Contains("--tray"));
                 GC.KeepAlive(mutex);
             }
@@ -59,8 +61,10 @@ namespace Kontext
         WF.NotifyIcon tray;
         HwndSource source;
         DateTime dataTime, resumeTime;
-        static string DataPath { get { return Path.Combine(Folder, "data", "context.json"); } }
-        static string ResumePath { get { return Path.GetFullPath(Path.Combine(Folder, "..", "resume", "main.tex")); } }
+        // Portable: a data folder next to the exe wins. An installed copy uses the user's own AppData folder.
+        static bool Portable; static string DataPath;
+        string ResumePath { get { return !string.IsNullOrEmpty(Store.settings.resumePath) ? Store.settings.resumePath : Portable ? Path.GetFullPath(Path.Combine(Folder, "..", "resume", "main.tex")) : ""; } }
+        public bool Fresh { get { return !File.Exists(DataPath); } }
 
         public static Stream Resource(string name) { return Assembly.GetExecutingAssembly().GetManifestResourceStream(name); }
         public static Window LoadWindow(string name) { using (var s = Resource(name)) return (Window)XamlReader.Load(s); }
@@ -94,30 +98,37 @@ namespace Kontext
             });
             Tray();
             Apply();
-            Hub.ShowPage("Home");
-            if (!hidden) Hub.Reveal();
+            Hub.ShowPage(Fresh ? Hub.HelpPage : "Home");
+            if (!hidden || Fresh) Hub.Reveal();
             else if (!HotkeyOk) tray.ShowBalloonTip(5000, "Kontext", "The popup hotkey is taken by another app. Change it in Settings.", WF.ToolTipIcon.Warning);
 
-            // Your own notes are the vocabulary. Read in the background; kept in memory only.
-            Task.Run(() =>
-            {
-                var root = Path.GetFullPath(Path.Combine(Folder, ".."));
-                var docs = new List<string>();
-                if (Directory.Exists(Path.Combine(root, "resume")))
-                    foreach (var f in Directory.EnumerateFiles(root, "*.md", SearchOption.AllDirectories).Take(400))
-                        try { if (new FileInfo(f).Length < 300000) docs.Add(File.ReadAllText(f)); } catch (IOException) { }
-                var s = new Suggester(docs); s.SetEntries(Store);
-                Dispatcher.BeginInvoke(new Action(() => { s.SetEntries(Store); Suggester = s; }));
-            });
+            LoadWords();
             var wait = new Thread(() => { while (true) { show.WaitOne(); Dispatcher.BeginInvoke(new Action(() => Hub.Reveal())); } }) { IsBackground = true };
             wait.Start();
             Run();
             tray.Dispose();
         }
 
-        void LoadResume()
+        // Words to suggest: the notes around a portable copy, or else the user's own entries. Read in the background; kept in memory only.
+        public void LoadWords()
         {
-            try { resumeTime = File.GetLastWriteTimeUtc(ResumePath); Store.Resume = File.Exists(ResumePath) ? Tex.Blocks(File.ReadAllText(ResumePath)) : new List<Entry>(); }
+            var own = Store.entries.Select(e => e.text ?? "").ToList();
+            Task.Run(() =>
+            {
+                var root = Path.GetFullPath(Path.Combine(Folder, ".."));
+                var docs = new List<string>();
+                if (Portable && Directory.Exists(Path.Combine(root, "resume")))
+                    foreach (var f in Directory.EnumerateFiles(root, "*.md", SearchOption.AllDirectories).Take(400))
+                        try { if (new FileInfo(f).Length < 300000) docs.Add(File.ReadAllText(f)); } catch (IOException) { }
+                var s = new Suggester(docs.Count > 0 ? docs : own);
+                Dispatcher.BeginInvoke(new Action(() => { s.SetEntries(Store); Suggester = s; }));
+            });
+        }
+
+        static DateTime Stamp(string path) { return path == "" ? DateTime.MinValue : File.GetLastWriteTimeUtc(path); }
+        public void LoadResume()
+        {
+            try { resumeTime = Stamp(ResumePath); Store.Resume = File.Exists(ResumePath) ? Tex.Blocks(File.ReadAllText(ResumePath)) : new List<Entry>(); }
             catch (IOException) { }
         }
 
@@ -125,7 +136,7 @@ namespace Kontext
         public bool Refresh()
         {
             var changed = false;
-            if (File.GetLastWriteTimeUtc(ResumePath) != resumeTime) { LoadResume(); changed = true; }
+            if (Stamp(ResumePath) != resumeTime) { LoadResume(); changed = true; }
             var t = File.GetLastWriteTimeUtc(DataPath);
             if (t != dataTime && File.Exists(DataPath))
                 try
@@ -155,6 +166,7 @@ namespace Kontext
         public void Apply()
         {
             var s = Store.settings;
+            Entry.TexOn = s.latex;
             Hooks.Excluded = s.excluded.ToArray(); Hooks.TabAccepts = s.tabAccepts;
             Hooks.Configure(s.suggestions, s.rightClick);
             if (Suggester != null) Suggester.SetEntries(Store);
@@ -241,7 +253,7 @@ namespace Kontext
             var field = Field.Read(at, 250);
             if (at != null && field.Editable) click = at; // clicked straight on a field: focus it first when inserting
             suggested = Search.ForLabel(app.Store.All.Where(e => Allowed(e)), field.Label);
-            latex = Win.Title(window).IndexOf("Overleaf", StringComparison.OrdinalIgnoreCase) >= 0;
+            latex = Entry.TexOn && Win.Title(window).IndexOf("Overleaf", StringComparison.OrdinalIgnoreCase) >= 0;
             var names = app.Store.categories.Where(c => c.popup && app.Store.In(c.name).Any(e => e.HasText)).Select(c => c.name).ToList();
             if (suggested.Count > 0) names.Insert(0, ForField);
             query.Text = ""; cats.ItemsSource = names.Select(n => new NavItem { Name = n }).ToList();
@@ -249,7 +261,7 @@ namespace Kontext
             Show(CatName);
             var a = app.Store.Active;
             hint.Text = a == null ? "Enter inserts.  Shift+Enter types it, for fields that block paste." : "Enter inserts.  Templates use " + a.company + (string.IsNullOrEmpty(a.role) ? "" : ", " + a.role) + ".";
-            SetMode();
+            SetMode(); mode.Visibility = Entry.TexOn ? Visibility.Visible : Visibility.Collapsed;
             ((TextBlock)win.FindName("Target")).Text = Win.ProcessName(window) + (field.Label == "" ? "" : ":  " + field.Label);
 
             Win.POINT p; Win.GetCursorPos(out p);
@@ -309,7 +321,7 @@ namespace Kontext
             else if (e.Key == System.Windows.Input.Key.Tab && blank) Move(cats, Keyboard.Modifiers == ModifierKeys.Shift ? -1 : 1);
             else if (e.Key == System.Windows.Input.Key.Right && blank) Move(cats, 1);
             else if (e.Key == System.Windows.Input.Key.Left && blank) Move(cats, -1);
-            else if (e.Key == System.Windows.Input.Key.L && Keyboard.Modifiers == ModifierKeys.Control) { latex = !latex; SetMode(); }
+            else if (e.Key == System.Windows.Input.Key.L && Entry.TexOn && Keyboard.Modifiers == ModifierKeys.Control) { latex = !latex; SetMode(); }
             else if (e.Key == System.Windows.Input.Key.Enter) { if (items.SelectedItem != null) Pick((Entry)items.SelectedItem, latex, Keyboard.Modifiers == ModifierKeys.Shift); }
             else e.Handled = false;
         }
@@ -403,7 +415,8 @@ namespace Kontext
     class Hub
     {
         readonly App app; public readonly Window Window; readonly ListBox nav; readonly TextBox find;
-        readonly string[] pages = { "PageHome", "PageCards", "PageApps", "PageJob", "PageSettings" };
+        readonly string[] pages = { "PageHome", "PageCards", "PageApps", "PageJob", "PageSettings", "PageHelp" };
+        public const string HelpPage = "How to use";
         const string NeedsPage = "Needs you";
         static readonly string[] Statuses = { "To research", "Preparing", "Applied", "Interview", "Offer", "Rejected", "Closed" };
         string page = "Home"; Entry editing; bool syncing; readonly DispatcherTimer toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
@@ -432,6 +445,7 @@ namespace Kontext
             On("Add", () => Edit(null)); On("EdCancel", CloseEditor); On("EdSave", SaveEntry); On("EdDelete", DeleteEntry);
             Get<TextBox>("Job").TextChanged += (o, e) => CheckJob();
             Get<SkillMap>("Map").Picked = t => find.Text = t;
+            On("SetSave", FinishSetUp);
             BuildApps(); BuildSettings();
         }
         bool told;
@@ -451,7 +465,7 @@ namespace Kontext
         {
             var s = app.Store; var needs = s.entries.Count(e => e.NeedsYou);
             var list = new List<NavItem> { new NavItem { Name = "Home", Page = "Home" }, new NavItem { Name = NeedsPage, Page = NeedsPage, Count = needs.ToString(), Warn = needs > 0 },
-                new NavItem { Name = "Applications", Page = "Applications", Count = s.applications.Count.ToString() }, new NavItem { Name = "Job check", Page = "Job check" }, new NavItem { Name = "Settings", Page = "Settings" } };
+                new NavItem { Name = "Applications", Page = "Applications", Count = s.applications.Count.ToString() }, new NavItem { Name = "Job check", Page = "Job check" }, new NavItem { Name = "Settings", Page = "Settings" }, new NavItem { Name = HelpPage, Page = HelpPage } };
             foreach (var g in s.categories.GroupBy(c => c.group))
             {
                 list.Add(new NavItem { Name = g.Key, Header = true });
@@ -470,11 +484,12 @@ namespace Kontext
             else if (p == "Applications") { ShowApps(); Only("PageApps"); }
             else if (p == "Job check") { CheckJob(); Only("PageJob"); }
             else if (p == "Settings") Only("PageSettings");
-            else if (p == NeedsPage) Cards(NeedsPage, "Values that are missing, and places where your files disagree.", s.entries.Where(e => e.NeedsYou));
+            else if (p == HelpPage) Help();
+            else if (p == NeedsPage) Cards(NeedsPage, "Values that are still missing or need checking.", s.entries.Where(e => e.NeedsYou));
             else
             {
                 var name = p.Substring(4);
-                Cards(name, name == Store.ResumeCategory ? "Read live from resume/main.tex. Copy gives plain text; LaTeX gives the original source. If you edit in Overleaf, update that file to match." : name == "LaTeX blocks" ? "Ready to paste into Overleaf." : name == "Cover letter" || name == "Messages" ? "{company} and {role} come from the application marked “Use in templates”." : "", s.In(name));
+                Cards(name, name == Store.ResumeCategory ? "Read live from your résumé file. Copy gives plain text; LaTeX gives the original source. If you edit in Overleaf, update that file to match." : name == "LaTeX blocks" ? "Ready to paste into Overleaf." : name == "Cover letter" || name == "Messages" ? "{company} and {role} come from the application marked “Use in templates”." : "", s.In(name));
             }
             if (moved) Enter(pages.First(x => Get<FrameworkElement>(x).Visibility == Visibility.Visible));
         }
@@ -494,6 +509,31 @@ namespace Kontext
             Cards(r.Count == 0 ? "Nothing found" : r.Count + (r.Count == 1 ? " result" : " results"), r.Count == 0 ? "Try one word, such as “phone” or “docker”." : "", r);
         }
 
+        void Help()
+        {
+            Get<TextBlock>("HelpKey").Text = app.Store.settings.hotkey.Replace("+", " + ");
+            Get<TextBlock>("HelpTitle").Text = app.Fresh ? "Welcome to Kontext" : "How to use Kontext";
+            Get<FrameworkElement>("SetUp").Visibility = app.Fresh ? Visibility.Visible : Visibility.Collapsed;
+            Get<FrameworkElement>("HowTo").Visibility = app.Fresh ? Visibility.Collapsed : Visibility.Visible;
+            Only("PageHelp");
+        }
+
+        void FinishSetUp()
+        {
+            Func<string, string> t = n => Get<TextBox>(n).Text.Trim();
+            var err = Get<TextBlock>("SetError"); err.Text = "";
+            if (t("SetName") == "") { err.Text = "Please enter your name. You can skip everything else."; Get<TextBox>("SetName").Focus(); return; }
+            foreach (var n in new[] { "SetName", "SetEmail", "SetPhone", "SetCity", "SetLinkedIn", "SetSite", "SetBio" })
+            {
+                var no = Guard.Refuse("", t(n)); if (no != null) { err.Text = no + " Kontext does not store those."; Get<TextBox>(n).Focus(); return; }
+            }
+            var before = app.Store.entries.ToList();
+            app.Store.SetUp(t("SetName"), t("SetEmail"), t("SetPhone"), t("SetCity"), t("SetLinkedIn"), t("SetSite"), t("SetBio"));
+            if (!app.Save()) { app.Store.entries = before; err.Text = "Could not save. See the message at the bottom."; return; }
+            app.LoadWords(); ShowPage(HelpPage); Toast("Saved. Now try it once below.");
+            Window.Dispatcher.BeginInvoke(new Action(() => Get<TextBox>("Practice").Focus()), DispatcherPriority.Input);
+        }
+
         void Home()
         {
             var s = app.Store;
@@ -501,9 +541,12 @@ namespace Kontext
             Get<TextBlock>("Who").Text = val("Full name"); Get<TextBlock>("Tagline").Text = val("One-line bio");
             var days = Get<WrapPanel>("Days"); days.Children.Clear();
             var proof = JobCheck.Proof(s);
-            days.Children.Add(Figure(s.In("Research papers").Count(e => e.HasText && e.title != "All papers, one line").ToString(), "papers"));
-            days.Children.Add(Figure(s.In("Open source").Sum(e => PrCount(e.title)).ToString(), "merged PRs"));
-            days.Children.Add(Figure(s.applications.Count(a => a.status == "Applied" || a.status == "Interview" || a.status == "Offer").ToString(), "live applications"));
+            Action<int, string> figure = (n, label) => { if (n > 0) days.Children.Add(Figure(n.ToString(), label)); };
+            figure(s.In("Research papers").Count(e => e.HasText && e.title != "All papers, one line"), "papers");
+            figure(s.In("Open source").Sum(e => PrCount(e.title)), "merged PRs");
+            figure(s.applications.Count(a => a.status == "Applied" || a.status == "Interview" || a.status == "Offer"), "live applications");
+            Get<FrameworkElement>("MapBox").Visibility = proof.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            Get<FrameworkElement>("Run").Visibility = s.dates.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             Get<Runway>("Run").Set(s.dates);
             Get<SkillMap>("Map").Set(proof);
             Get<TextBlock>("MapNote").Text = "Your work on the left, the skills it uses on the right. Point at one to trace it, click to open it.";
@@ -560,6 +603,7 @@ namespace Kontext
             cat.SelectedItem = e != null ? e.category : page.StartsWith("cat:") ? page.Substring(4) : app.Store.categories[0].name;
             Get<TextBox>("EdTitle").Text = e == null ? "" : e.title; Get<TextBox>("EdText").Text = e == null ? "" : e.text ?? ""; Get<TextBox>("EdTex").Text = e == null ? "" : e.tex ?? "";
             Get<TextBox>("EdKeys").Text = e == null ? "" : e.keys ?? ""; Get<TextBox>("EdNote").Text = e == null ? "" : e.note ?? "";
+            Get<TextBox>("EdNewCat").Text = ""; Get<FrameworkElement>("EdTexBox").Visibility = Entry.TexOn ? Visibility.Visible : Visibility.Collapsed;
             Get<CheckBox>("EdCheck").IsChecked = e != null && e.status == "check"; Get<CheckBox>("EdPin").IsChecked = e != null && e.pin;
             Get<Button>("EdDelete").Visibility = e == null ? Visibility.Hidden : Visibility.Visible;
             Get<TextBlock>("EdError").Text = ""; Get<Border>("Editor").Visibility = Visibility.Visible; Motion.Enter(Get<Border>("Editor"), 150, 0);
@@ -576,11 +620,15 @@ namespace Kontext
             var no = Guard.Refuse(t("EdTitle"), t("EdText")) ?? Guard.Refuse("", t("EdTex")) ?? Guard.Refuse("", t("EdNote"));
             if (no != null) { err.Text = no + " Kontext does not store those. Use a password manager instead."; return; }
             var list = app.Store.entries; var at = editing == null ? -1 : list.IndexOf(editing);
-            var e = new Entry { category = (string)Get<ComboBox>("EdCat").SelectedItem, title = t("EdTitle"), text = t("EdText"), tex = t("EdTex"), keys = t("EdKeys"), note = t("EdNote"), pin = Get<CheckBox>("EdPin").IsChecked == true };
+            var fresh = t("EdNewCat"); var cats = app.Store.categories.ToList();
+            var known = cats.FirstOrDefault(c => string.Equals(c.name, fresh, StringComparison.CurrentCultureIgnoreCase));
+            if (known != null && known.name == Store.ResumeCategory) { err.Text = "That category is filled from your résumé file. Pick another name."; return; }
+            if (fresh != "" && known == null) app.Store.categories.Add(known = new Category { name = fresh, group = "My categories", popup = true });
+            var e = new Entry { category = fresh != "" ? known.name : (string)Get<ComboBox>("EdCat").SelectedItem, title = t("EdTitle"), text = t("EdText"), tex = t("EdTex"), keys = t("EdKeys"), note = t("EdNote"), pin = Get<CheckBox>("EdPin").IsChecked == true };
             e.status = !e.HasText ? "fill" : Get<CheckBox>("EdCheck").IsChecked == true ? "check" : "";
             var before = list.ToList();
             if (at >= 0) list[at] = e; else list.Add(e);
-            if (!app.Save()) { app.Store.entries = before; err.Text = "Not saved. See the message at the bottom."; return; }
+            if (!app.Save()) { app.Store.entries = before; app.Store.categories = cats; err.Text = "Not saved. See the message at the bottom."; return; }
             CloseEditor(); Again(); Toast("Saved " + e.title);
         }
 
@@ -664,6 +712,34 @@ namespace Kontext
             flag("RightClick", v => app.Store.settings.rightClick = v); flag("TabKey", v => app.Store.settings.tabAccepts = v);
             Get<TextBox>("Hotkey").LostKeyboardFocus += (o, e) => { var t = ((TextBox)o).Text.Trim(); if (t != app.Store.settings.hotkey) { app.Store.settings.hotkey = t; app.Save(); app.Apply(); } };
             Get<TextBox>("Excluded").LostKeyboardFocus += (o, e) => { app.Store.settings.excluded = ((TextBox)o).Text.Split(',').Select(x => x.Trim()).Select(x => x.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? x.Substring(0, x.Length - 4) : x).Where(x => x != "").ToList(); app.Save(); app.Apply(); };
+            flag("Latex", v => app.Store.settings.latex = v);
+            Get<TextBox>("Dates").LostKeyboardFocus += (o, e) => SaveDates();
+            On("PickResume", () =>
+            {
+                var d = new Microsoft.Win32.OpenFileDialog { Filter = "LaTeX résumé (*.tex)|*.tex" };
+                if (d.ShowDialog(Window) != true) return;
+                app.Store.settings.resumePath = d.FileName; app.Store.settings.latex = true;
+                if (!app.Store.categories.Any(c => c.name == Store.ResumeCategory)) app.Store.categories.Add(new Category { name = Store.ResumeCategory, group = "Write", popup = true });
+                if (!app.Save()) return;
+                app.LoadResume(); app.Apply(); BuildNav(); Toast("Found " + app.Store.Resume.Count + " blocks in that résumé.");
+            });
+            On("Backup", () =>
+            {
+                var d = new Microsoft.Win32.SaveFileDialog { Filter = "Kontext backup (*.json)|*.json", FileName = "kontext-backup-" + DateTime.Today.ToString("yyyy-MM-dd") + ".json" };
+                if (d.ShowDialog(Window) != true) return;
+                try { File.Copy(app.Store.FilePath, d.FileName, true); Toast("Backup saved. It holds your personal details, so keep it private."); }
+                catch (Exception e) { Toast("No backup made: " + e.Message); }
+            });
+            On("RestoreBackup", () =>
+            {
+                var d = new Microsoft.Win32.OpenFileDialog { Filter = "Kontext backup (*.json)|*.json" };
+                if (d.ShowDialog(Window) != true) return;
+                Store s; try { s = Store.Load(d.FileName); } catch (Exception) { Toast("That file is not a Kontext backup. Nothing was changed."); return; }
+                if (MessageBox.Show(Window, "Replace everything in Kontext with the " + s.entries.Count + " entries in this backup?", "Kontext", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
+                var old = app.Store; s.FilePath = old.FilePath; app.Store = s;
+                if (!app.Save()) { app.Store = old; return; }
+                app.LoadResume(); app.LoadWords(); app.Apply(); BuildNav(); Toast("Backup loaded.");
+            });
             On("ShowFile", () => Process.Start("explorer.exe", "/select,\"" + app.Store.FilePath + "\""));
             RoutedEventHandler auto = (o, e) =>
             {
@@ -674,6 +750,21 @@ namespace Kontext
             Get<CheckBox>("AutoStart").Checked += auto; Get<CheckBox>("AutoStart").Unchecked += auto;
         }
 
+        // One date per line: 2027-04-01 Move in
+        void SaveDates()
+        {
+            var list = new List<DateItem>(); DateTime d;
+            foreach (var line in Get<TextBox>("Dates").Text.Split('\n').Select(l => l.Trim()).Where(l => l != ""))
+            {
+                var p = line.Split(new[] { ' ' }, 2);
+                if (p.Length < 2 || !DateTime.TryParseExact(p[0], "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out d)) { Toast("Dates not saved. Write each one like this: 2027-04-01 Move in"); return; }
+                list.Add(new DateItem { date = p[0], label = p[1].Trim() });
+            }
+            if (DateLines(list) == DateLines(app.Store.dates)) return;
+            app.Store.dates = list; app.Save();
+        }
+        static string DateLines(IEnumerable<DateItem> l) { return string.Join("\n", l.Select(x => x.date + " " + x.label)); }
+
         void LastAppNote() { Get<TextBlock>("LastApp").Text = app.Hooks.LastApp == "" ? "" : "Last app you typed in: " + app.Hooks.LastApp; }
 
         public void SyncSettings()
@@ -681,10 +772,12 @@ namespace Kontext
             syncing = true;
             var s = app.Store.settings;
             Get<CheckBox>("Suggest").IsChecked = Get<CheckBox>("Quick").IsChecked = s.suggestions; Get<CheckBox>("RightClick").IsChecked = s.rightClick; Get<CheckBox>("TabKey").IsChecked = s.tabAccepts;
+            Get<CheckBox>("Latex").IsChecked = s.latex; Get<TextBox>("Dates").Text = DateLines(app.Store.dates);
+            Get<TextBlock>("ResumeNote").Text = string.IsNullOrEmpty(s.resumePath) ? "Optional. Kontext reads it and never changes it." : s.resumePath;
             Get<TextBox>("Hotkey").Text = s.hotkey; Get<TextBox>("Excluded").Text = string.Join(", ", s.excluded);
             Get<TextBlock>("HotkeyNote").Text = app.HotkeyOk ? "Works in any app. Example: Ctrl+Alt+J" : "This hotkey is not valid or another app uses it. Try Ctrl+Alt+J.";
             Get<TextBlock>("HotkeyNote").Foreground = (Brush)Application.Current.Resources[app.HotkeyOk ? "Dim" : "Warn"];
-            Get<TextBlock>("DataNote").Text = app.Store.FilePath + "\nStays on this PC and is ignored by git, so it is not backed up. Copy it somewhere safe now and then.";
+            Get<TextBlock>("DataNote").Text = app.Store.FilePath + "\nStays on this PC and is not backed up for you. Save a backup now and then.";
             using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey)) Get<CheckBox>("AutoStart").IsChecked = k != null && k.GetValue("Kontext") != null;
             syncing = false;
         }
