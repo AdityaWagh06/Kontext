@@ -79,3 +79,7 @@ The key `no-map` keeps an entry out of the proof list and the job check.
 - Apps running as administrator do not accept input from Kontext.
 - Some apps do not report their text cursor. The popup then opens at the mouse, and suggestions stay hidden.
 - After editing in Overleaf, save the new source over your local `.tex` file so Kontext shows it.
+
+## License
+
+[MIT](LICENSE)
