@@ -1,0 +1,114 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:k="clr-namespace:Kontext;assembly=Kontext"
+  Title="Kontext" Width="1280" Height="840" MinWidth="820" MinHeight="520" WindowStartupLocation="CenterScreen" Background="#000" Foreground="#F2F2F2" FontFamily="{StaticResource Ui}" UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal">
+  <Window.Resources>
+    <Style x:Key="H1" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource Display}"/><Setter Property="FontSize" Value="26"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style x:Key="H2" TargetType="TextBlock"><Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,26,0,10"/></Style>
+    <Style x:Key="P" TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Dim}"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="13"/><Setter Property="MaxWidth" Value="640"/><Setter Property="HorizontalAlignment" Value="Left"/></Style>
+    <Style x:Key="FieldName" TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Dim}"/><Setter Property="FontSize" Value="12"/><Setter Property="Margin" Value="0,12,0,5"/></Style>
+    <DataTemplate x:Key="Row">
+      <Border x:Name="r" BorderBrush="#1C1C1C" BorderThickness="0,0,0,1" Padding="10,11" Background="Transparent"><Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <StackPanel Margin="0,1,14,0"><TextBlock Text="{Binding title}" Foreground="{StaticResource Dim}" TextWrapping="Wrap" FontSize="13"/>
+          <TextBlock x:Name="st" Text="{Binding StatusLabel}" Foreground="{StaticResource Warn}" FontSize="11" FontWeight="SemiBold" Margin="0,3,0,0"/></StackPanel>
+        <StackPanel Grid.Column="1" Margin="0,0,14,0">
+          <TextBlock x:Name="body" Text="{Binding Shown}" TextWrapping="Wrap" FontSize="14" MaxHeight="86" TextTrimming="CharacterEllipsis" MaxWidth="640" HorizontalAlignment="Left"/>
+          <TextBlock x:Name="none" Text="Not filled in yet" Foreground="#858585" FontSize="14" Visibility="Collapsed"/>
+          <TextBlock x:Name="note" Text="{Binding note}" Foreground="#858585" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0" MaxWidth="640" HorizontalAlignment="Left"/></StackPanel>
+        <StackPanel x:Name="act" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
+          <Button x:Name="more" Tag="more" Content="Show all" Style="{StaticResource Quiet}" Visibility="Collapsed"/>
+          <Button x:Name="open" Tag="open" Content="Open" Style="{StaticResource Quiet}" Visibility="Collapsed"/>
+          <Button x:Name="tex" Tag="tex" Content="LaTeX" Style="{StaticResource Quiet}" ToolTip="Copy with LaTeX escaping, ready for Overleaf"/>
+          <Button x:Name="edit" Tag="edit" Content="Edit" Style="{StaticResource Quiet}"/>
+          <Button x:Name="copy" Tag="copy" Content="Copy" Margin="4,0,0,0"/></StackPanel></Grid></Border>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding HasText}" Value="False"><Setter TargetName="none" Property="Visibility" Value="Visible"/><Setter TargetName="body" Property="Visibility" Value="Collapsed"/><Setter TargetName="copy" Property="Visibility" Value="Collapsed"/><Setter TargetName="tex" Property="Visibility" Value="Collapsed"/></DataTrigger>
+        <DataTrigger Binding="{Binding note}" Value=""><Setter TargetName="note" Property="Visibility" Value="Collapsed"/></DataTrigger>
+        <DataTrigger Binding="{Binding note}" Value="{x:Null}"><Setter TargetName="note" Property="Visibility" Value="Collapsed"/></DataTrigger>
+        <DataTrigger Binding="{Binding StatusLabel}" Value=""><Setter TargetName="st" Property="Visibility" Value="Collapsed"/></DataTrigger>
+        <DataTrigger Binding="{Binding IsLong}" Value="True"><Setter TargetName="more" Property="Visibility" Value="Visible"/></DataTrigger>
+        <DataTrigger Binding="{Binding IsLink}" Value="True"><Setter TargetName="open" Property="Visibility" Value="Visible"/></DataTrigger>
+        <DataTrigger Binding="{Binding Live}" Value="True"><Setter TargetName="edit" Property="Visibility" Value="Collapsed"/></DataTrigger>
+        <Trigger SourceName="r" Property="IsMouseOver" Value="True"><Setter TargetName="r" Property="Background" Value="#0A0A0A"/></Trigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+  </Window.Resources>
+  <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="232"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <DockPanel Margin="10,12,0,10">
+      <TextBox x:Name="Find" DockPanel.Dock="Top" Tag="Search everything   Ctrl K" Margin="2,0,2,10"/>
+      <CheckBox x:Name="Quick" DockPanel.Dock="Bottom" Margin="10,12,0,4" Content="Typing suggestions"/>
+      <ListBox x:Name="Nav"><ListBox.ItemContainerStyle><Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+          <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+          <Style.Triggers><DataTrigger Binding="{Binding Header}" Value="True"><Setter Property="IsEnabled" Value="False"/><Setter Property="Padding" Value="12,14,12,4"/></DataTrigger></Style.Triggers></Style></ListBox.ItemContainerStyle>
+        <ListBox.ItemTemplate><DataTemplate><DockPanel><TextBlock x:Name="c" DockPanel.Dock="Right" Text="{Binding Count}" FontSize="12" Foreground="#858585"/><TextBlock x:Name="i" Text="{Binding Icon}" FontFamily="{StaticResource Icon}" FontSize="14" Width="26" VerticalAlignment="Center" Opacity=".8"/><TextBlock x:Name="n" Text="{Binding Name}" FontSize="13.5"/></DockPanel>
+          <DataTemplate.Triggers><DataTrigger Binding="{Binding Header}" Value="True"><Setter TargetName="i" Property="Visibility" Value="Collapsed"/><Setter TargetName="n" Property="FontSize" Value="12"/><Setter TargetName="n" Property="Foreground" Value="#858585"/></DataTrigger>
+            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter TargetName="i" Property="Foreground" Value="{StaticResource Accent}"/><Setter TargetName="i" Property="Opacity" Value="1"/></DataTrigger>
+            <DataTrigger Binding="{Binding Warn}" Value="True"><Setter TargetName="c" Property="Foreground" Value="{StaticResource Warn}"/></DataTrigger></DataTemplate.Triggers></DataTemplate></ListBox.ItemTemplate></ListBox>
+    </DockPanel>
+    <Border Grid.Column="1" BorderBrush="#1C1C1C" BorderThickness="1,0,0,0" Margin="10,0,0,0"><Grid x:Name="Pages">
+
+      <ScrollViewer x:Name="PageHome" VerticalScrollBarVisibility="Auto" Padding="30,24,30,30"><StackPanel MaxWidth="1240">
+        <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <StackPanel><TextBlock x:Name="Who" FontFamily="{StaticResource Display}" FontSize="54" FontWeight="SemiBold" Margin="-3,-8,0,0"/><TextBlock x:Name="Tagline" Style="{StaticResource P}" FontSize="15" Margin="0,2,20,0"/></StackPanel>
+          <WrapPanel x:Name="Days" Grid.Column="1" VerticalAlignment="Bottom"/></Grid>
+        <k:Runway x:Name="Run" Height="96" Margin="0,18,0,0"/>
+        <k:Glow Fill="#030303" Radius="14" Margin="0,16,0,0"><Grid>
+          <k:SkillMap x:Name="Map" Height="530"/>
+          <StackPanel Margin="20,16" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top"><TextBlock Text="Proof map" FontSize="15" FontWeight="SemiBold"/><TextBlock x:Name="MapNote" Foreground="{StaticResource Dim}" FontSize="12.5" Margin="0,2,0,0"/></StackPanel></Grid></k:Glow>
+        <TextBlock Text="Copy in one click" Style="{StaticResource H2}"/>
+        <ItemsControl x:Name="Pins"><ItemsControl.ItemsPanel><ItemsPanelTemplate><k:Columns MinWidthPerItem="250" Gap="10"/></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate>
+          <Button Tag="copy" Style="{StaticResource Tile}" ToolTip="{Binding Shown}"><DockPanel><TextBlock Text="{Binding Icon}" FontFamily="{StaticResource Icon}" FontSize="16" Foreground="{StaticResource Accent}" Margin="0,0,13,0" VerticalAlignment="Center"/><StackPanel><TextBlock Text="{Binding title}" FontSize="12" Foreground="{StaticResource Dim}"/><TextBlock Text="{Binding OneLine}" FontSize="13.5" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/></StackPanel></DockPanel></Button></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+        <TextBlock x:Name="NeedsHead" Style="{StaticResource H2}"/>
+        <ItemsControl x:Name="Needs" ItemTemplate="{StaticResource Row}"/>
+      </StackPanel></ScrollViewer>
+
+      <DockPanel x:Name="PageCards" Margin="24,26,14,0">
+        <DockPanel DockPanel.Dock="Top" Margin="10,0,20,14"><Button x:Name="Add" DockPanel.Dock="Right" Content="Add entry" Style="{StaticResource Primary}" VerticalAlignment="Center"/>
+          <StackPanel><TextBlock x:Name="CardsTitle" Style="{StaticResource H1}"/><TextBlock x:Name="CardsNote" Style="{StaticResource P}" Margin="0,3,0,0"/></StackPanel></DockPanel>
+        <ScrollViewer x:Name="CardsScroll" VerticalScrollBarVisibility="Auto"><ItemsControl x:Name="Cards" ItemTemplate="{StaticResource Row}" Margin="0,0,10,30"/></ScrollViewer></DockPanel>
+
+      <DockPanel x:Name="PageApps" Margin="34,26,24,16">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button x:Name="AppRemove" Content="Remove" Margin="0,0,8,0"/><Button x:Name="AppOpen" Content="Open link" Margin="0,0,8,0"/><Button x:Name="AppUse" Content="Use in templates" Margin="0,0,8,0"/><Button x:Name="AppAdd" Content="Add application" Style="{StaticResource Primary}"/></StackPanel>
+          <StackPanel><TextBlock Text="Applications" Style="{StaticResource H1}"/><TextBlock x:Name="AppsNote" Style="{StaticResource P}" Margin="0,3,0,0"/></StackPanel></DockPanel>
+        <DataGrid x:Name="Apps" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single" SelectionUnit="CellOrRowHeader"/></DockPanel>
+
+      <ScrollViewer x:Name="PageJob" VerticalScrollBarVisibility="Auto" Padding="34,26,34,30"><StackPanel MaxWidth="820" HorizontalAlignment="Left">
+        <TextBlock Text="Job check" Style="{StaticResource H1}"/><TextBlock Style="{StaticResource P}" Margin="0,3,0,14" Text="Paste a job ad to compare its technical terms with your résumé. It matches words only, so read the ad yourself too."/>
+        <TextBox x:Name="Job" Tag="Paste the job ad here" AcceptsReturn="True" TextWrapping="Wrap" Height="210" Width="820" VerticalScrollBarVisibility="Auto"/>
+        <StackPanel x:Name="JobOut"/></StackPanel></ScrollViewer>
+
+      <ScrollViewer x:Name="PageSettings" VerticalScrollBarVisibility="Auto" Padding="34,26,34,30"><StackPanel MaxWidth="680" HorizontalAlignment="Left">
+        <TextBlock Text="Settings" Style="{StaticResource H1}"/>
+        <TextBlock Text="Insert popup" Style="{StaticResource H2}"/>
+        <TextBlock Text="Hotkey" Style="{StaticResource FieldName}" Margin="0,0,0,5"/><TextBox x:Name="Hotkey" Width="260" HorizontalAlignment="Left"/>
+        <TextBlock x:Name="HotkeyNote" Style="{StaticResource P}" Margin="0,5,0,14"/>
+        <CheckBox x:Name="RightClick" Content="Ctrl + right-click opens the popup"/>
+        <TextBlock Text="Typing suggestions" Style="{StaticResource H2}"/>
+        <CheckBox x:Name="Suggest" Content="Suggest while I type in other apps"/>
+        <TextBlock Style="{StaticResource P}" Margin="48,5,0,14" Text="Only the word you are typing is held in memory. It is never saved or sent. Password fields are skipped when the app reports them. Switching this off removes the keyboard hook."/>
+        <CheckBox x:Name="TabKey" Content="Tab also accepts the first suggestion"/>
+        <TextBlock Style="{StaticResource P}" Margin="48,5,0,6" Text="Off by default: in forms, Tab moves to the next field."/>
+        <TextBlock Text="Never suggest in these apps (process names, separated by commas)" Style="{StaticResource FieldName}"/><TextBox x:Name="Excluded" TextWrapping="Wrap" Width="640" HorizontalAlignment="Left"/>
+        <TextBlock x:Name="LastApp" Style="{StaticResource P}" Margin="0,5,0,0"/>
+        <TextBlock Text="Windows" Style="{StaticResource H2}"/>
+        <CheckBox x:Name="AutoStart" Content="Start Kontext when I sign in"/>
+        <TextBlock Text="Your data" Style="{StaticResource H2}"/>
+        <TextBlock x:Name="DataNote" Style="{StaticResource P}"/><Button x:Name="ShowFile" Content="Show data file" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+      </StackPanel></ScrollViewer>
+
+      <Border x:Name="Editor" Background="#E6000000" Visibility="Collapsed"><Border Background="#0A0A0A" BorderBrush="#262626" BorderThickness="1,0,0,0" HorizontalAlignment="Right" Width="560"><DockPanel Margin="26,24">
+        <TextBlock x:Name="EdHead" DockPanel.Dock="Top" Style="{StaticResource H1}"/>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="EdCancel" Content="Cancel" Margin="0,0,8,0"/><Button x:Name="EdSave" Content="Save" Style="{StaticResource Primary}"/></StackPanel><Button x:Name="EdDelete" Content="Delete" HorizontalAlignment="Left"/></DockPanel>
+        <TextBlock x:Name="EdError" DockPanel.Dock="Bottom" Foreground="{StaticResource Warn}" TextWrapping="Wrap" Margin="0,12,0,0"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="0,0,10,0">
+          <TextBlock Text="Category" Style="{StaticResource FieldName}"/><ComboBox x:Name="EdCat"/>
+          <TextBlock Text="Name" Style="{StaticResource FieldName}"/><TextBox x:Name="EdTitle"/>
+          <TextBlock Text="Text to insert  ({company}, {role} and {today} are filled in for you)" Style="{StaticResource FieldName}"/><TextBox x:Name="EdText" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="110" MaxHeight="260" VerticalScrollBarVisibility="Auto"/>
+          <TextBlock Text="LaTeX version (optional)" Style="{StaticResource FieldName}"/><TextBox x:Name="EdTex" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" MaxHeight="200" VerticalScrollBarVisibility="Auto"/>
+          <TextBlock Text="Form labels that mean this, separated by commas" Style="{StaticResource FieldName}"/><TextBox x:Name="EdKeys" TextWrapping="Wrap"/>
+          <TextBlock Text="Note to self (never inserted)" Style="{StaticResource FieldName}"/><TextBox x:Name="EdNote" TextWrapping="Wrap"/>
+          <CheckBox x:Name="EdCheck" Content="Still needs checking" Margin="0,16,0,0"/><CheckBox x:Name="EdPin" Content="Show on Home" Margin="0,10,0,0"/></StackPanel></ScrollViewer></DockPanel></Border></Border>
+
+      <Border x:Name="Toast" Background="#1C1C1C" BorderBrush="#3A3A3A" BorderThickness="1" CornerRadius="8" Padding="16,9" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,24" Visibility="Collapsed"><TextBlock x:Name="ToastText" FontSize="13" MaxWidth="560" TextWrapping="Wrap"/></Border>
+    </Grid></Border></Grid>
+</Window>
