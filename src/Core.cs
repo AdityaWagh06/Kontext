@@ -421,6 +421,23 @@ namespace Kontext
         }
     }
 
+    public class SkillProof
+    {
+        public string Skill { get; private set; }
+        public bool Claimed; public List<Entry> Entries;
+        public List<string> Done, Unfinished; // names of the work
+
+        public SkillProof(string skill, bool claimed, IEnumerable<Entry> entries)
+        {
+            Skill = skill; Claimed = claimed; Entries = entries.ToList();
+            Func<Entry, bool> open = e => e.title.IndexOf("in progress", StringComparison.OrdinalIgnoreCase) >= 0;
+            Func<IEnumerable<Entry>, List<string>> names = l => l.Select(e => Regex.Split(e.title, @":| \(| #")[0].Trim()).Distinct().ToList();
+            Done = names(Entries.Where(e => !open(e))); Unfinished = names(Entries.Where(open)).Except(Done).ToList();
+        }
+
+        public string Where { get { return Done.Count > 0 ? string.Join(", ", Done) : Unfinished.Count > 0 ? "Only in progress: " + string.Join(", ", Unfinished) : "Not named in any of your work"; } }
+    }
+
     public class JobCheck
     {
         public List<string> InResume = new List<string>();
@@ -439,17 +456,31 @@ namespace Kontext
         {
             // Case matters for one- and two-letter names, or "R" and "Go" match everything.
             return Regex.IsMatch(text, @"(?<![\p{L}\p{N}])" + Regex.Escape(term) + (term.Length > 2 ? "s?" : "") + @"(?![\p{L}\p{N}+#])",
-                term.Length <= 2 ? RegexOptions.None : RegexOptions.IgnoreCase);
+                term.Length <= 2 || Words.Contains(term) ? RegexOptions.None : RegexOptions.IgnoreCase);
+        }
+        static readonly string[] Words = { "REST", "Spring", "Express", "Spark", "React" }; // also plain English words, so case matters
+
+        // Other names for the same thing. Only true by definition: nothing is guessed.
+        static readonly Dictionary<string, string> Same = new Dictionary<string, string> {
+            { "MongoDB", "MERN" }, { "Express", "MERN" }, { "React", "MERN" }, { "Node.js", "MERN" }, { "JavaScript", "React|Node.js|MERN" }, { "CSS", "Tailwind" },
+            { "PostgreSQL", "Supabase" }, { "Fine-tuning", "Fine-tuned" }, { "Agentic AI", "AI Agent" }, { "RAG", "Retrieval-Augmented Generation" }, { "Git", "PR merged|PRs merged" } };
+
+        static bool Names(Entry e, string term, bool keys)
+        {
+            string other; var all = new[] { term }.Concat(Same.TryGetValue(term, out other) ? other.Split('|') : new string[0]).ToList();
+            var text = e.title + "\n" + e.text; var labels = keys ? (e.keys ?? "").ToLowerInvariant().Split(',').Select(k => k.Trim()).ToList() : new List<string>();
+            return all.Any(t => Has(text, t) || labels.Contains(t.ToLowerInvariant()) || labels.Contains(t.ToLowerInvariant() + "s"));
         }
 
-        // Which piece of work backs which skill, read from the entries themselves. Drives the map on Home.
-        // The key "no-map" keeps an entry out of here and of the job check, e.g. a tool that supports Rust projects does not show that you know Rust.
-        public static List<KeyValuePair<string, string>> Proof(Store store)
+        // Every skill you claim, with the work that names it. The key "no-map" keeps an entry out of here and of the job check,
+        // e.g. a tool that supports Rust projects does not show that you know Rust.
+        public static List<SkillProof> Proof(Store store)
         {
-            var cats = new[] { "Projects", "Experience", "Open source", "Research papers" };
-            return store.entries.Where(e => cats.Contains(e.category) && !string.IsNullOrEmpty(e.text) && !(e.keys ?? "").Contains("no-map") && !e.title.StartsWith("All ") && !e.title.EndsWith("one line"))
-                .GroupBy(e => Regex.Split(e.title, @":| \(| #")[0].Trim())
-                .SelectMany(g => Terms.Where(t => g.Any(e => Has(e.title + " " + e.text + " " + e.keys, t))).Select(t => new KeyValuePair<string, string>(g.Key, t))).ToList();
+            var use = store.entries.Where(e => e.HasText && !(e.keys ?? "").Contains("no-map")).ToList();
+            var claims = use.Where(e => e.category == "Skills").Concat(store.Resume.Where(e => Regex.IsMatch(e.title.Split(':')[0], @"\bskills\b", RegexOptions.IgnoreCase))).ToList();
+            var work = use.Where(e => new[] { "Projects", "Experience", "Open source", "Research papers" }.Contains(e.category) && !e.title.StartsWith("All ") && !e.title.EndsWith("one line")).ToList();
+            return Terms.Where(t => t != "AI Agents") // counted as Agentic AI
+                .Select(t => new SkillProof(t, claims.Any(e => Names(e, t, false)), work.Where(e => Names(e, t, true)))).Where(p => p.Claimed || p.Done.Count > 0).ToList();
         }
 
         public static JobCheck Run(string job, Store store)

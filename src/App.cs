@@ -444,7 +444,6 @@ namespace Kontext
 
             On("Add", () => Edit(null)); On("EdCancel", CloseEditor); On("EdSave", SaveEntry); On("EdDelete", DeleteEntry);
             Get<TextBox>("Job").TextChanged += (o, e) => CheckJob();
-            Get<SkillMap>("Map").Picked = t => find.Text = t;
             On("SetSave", FinishSetUp);
             BuildApps(); BuildSettings();
         }
@@ -545,11 +544,15 @@ namespace Kontext
             figure(s.In("Research papers").Count(e => e.HasText && e.title != "All papers, one line"), "papers");
             figure(s.In("Open source").Sum(e => PrCount(e.title)), "merged PRs");
             figure(s.applications.Count(a => a.status == "Applied" || a.status == "Interview" || a.status == "Offer"), "live applications");
-            Get<FrameworkElement>("MapBox").Visibility = proof.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            Get<FrameworkElement>("ProofBox").Visibility = proof.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             Get<FrameworkElement>("Run").Visibility = s.dates.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             Get<Runway>("Run").Set(s.dates);
-            Get<SkillMap>("Map").Set(proof);
-            Get<TextBlock>("MapNote").Text = "Your work on the left, the skills it uses on the right. Point at one to trace it, click to open it.";
+            var groups = new[] {
+                new { Head = "Get ready for these", Note = "You claim them, but no finished work names them.", Skills = proof.Where(p => p.Claimed && p.Done.Count == 0).ToList() },
+                new { Head = "Well proven", Note = "Two or more finished pieces of work. Lead with these.", Skills = proof.Where(p => p.Claimed && p.Done.Count > 1).OrderByDescending(p => p.Done.Count).ToList() },
+                new { Head = "One example", Note = "Know this one well: it is all you can point to.", Skills = proof.Where(p => p.Claimed && p.Done.Count == 1).ToList() },
+                new { Head = "Used, but not in your skills", Note = "Your work names them. Add the ones you can talk about.", Skills = proof.Where(p => !p.Claimed).OrderByDescending(p => p.Done.Count).ToList() } };
+            Get<ItemsControl>("Proof").ItemsSource = groups.Where(g => g.Skills.Count > 0).ToList();
             Get<ItemsControl>("Pins").ItemsSource = s.entries.Where(e => e.pin && e.HasText).ToList();
             var needs = s.entries.Where(e => e.NeedsYou).ToList();
             Get<TextBlock>("NeedsHead").Text = needs.Count == 0 ? "Everything is filled in" : "Needs you: " + needs.Count + ". First few:";
@@ -573,7 +576,14 @@ namespace Kontext
 
         void RowButton(object o, RoutedEventArgs e)
         {
-            var b = e.OriginalSource as Button; var en = b == null ? null : b.DataContext as Entry;
+            var b = e.OriginalSource as Button; var skill = b == null ? null : b.DataContext as SkillProof;
+            if (skill != null)
+            {
+                Cards(skill.Skill, skill.Entries.Count > 0 ? "Your work that names it. This is what to talk about." : "None of your projects, jobs, papers or open source entries name this. If you used it somewhere, edit that entry and say how. If not, be ready for the question or take it off your skills.",
+                    skill.Entries.Count > 0 ? skill.Entries : app.Store.In("Skills").Where(x => x.HasText));
+                return;
+            }
+            var en = b == null ? null : b.DataContext as Entry;
             if (en == null) return;
             var tag = b.Tag as string;
             if (tag == "copy" || tag == "tex") Toast(App.Copy(app.Store.Fill(en.Value(tag == "tex"))) ? "Copied " + en.title + (tag == "tex" ? " as LaTeX" : "") : "The clipboard is busy. Try again.");

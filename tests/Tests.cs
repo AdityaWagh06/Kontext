@@ -82,10 +82,20 @@ static class Tests
 
         // skill map
         var pr = new Store();
-        pr.entries.Add(new Entry { category = "Projects", title = "Tool: short", text = "A Flask tool" });
-        pr.entries.Add(new Entry { category = "Projects", title = "Tool: full", text = "Flask and React", note = "Do not claim Docker" });
-        var links = JobCheck.Proof(pr);
-        Check(links.Count == 2 && links.All(l => l.Key == "Tool") && links.Any(l => l.Value == "React"), "map: merged by name, notes ignored");
+        pr.entries.Add(new Entry { category = "Skills", title = "Main", text = "Flask, React, Docker, RAG, REST" });
+        pr.entries.Add(new Entry { category = "Skills", title = "Leave out", text = "Kubernetes", keys = "no-map" });
+        pr.entries.Add(new Entry { category = "Projects", title = "Tool: short", text = "A Flask tool. The rest is easy to express." });
+        pr.entries.Add(new Entry { category = "Projects", title = "Tool: full", text = "Flask and SQLite", note = "Do not claim Docker" });
+        pr.entries.Add(new Entry { category = "Projects", title = "Bench (in progress)", text = "RAG" });
+        pr.entries.Add(new Entry { category = "Experience", title = "Acme: description", text = "A MERN site", keys = "flask" });
+        var proof = JobCheck.Proof(pr).ToDictionary(p => p.Skill);
+        Check(proof["Flask"].Done.SequenceEqual(new[] { "Tool", "Acme" }), "proof: work merged by name, keys count");
+        Check(proof["React"].Done.Single() == "Acme", "proof: MERN means React");
+        pr.Resume.Add(new Entry { category = Store.ResumeCategory, title = "Projects: Verification Skill", text = "Supports Rust" });
+        Check(JobCheck.Proof(pr).All(p => p.Skill != "Rust"), "proof: a project title is not a skills section");
+        Check(proof["Docker"].Claimed && proof["Docker"].Entries.Count == 0 && proof["REST"].Entries.Count == 0, "proof: notes and plain words are not proof");
+        Check(proof["RAG"].Done.Count == 0 && proof["RAG"].Unfinished.Single() == "Bench", "proof: unfinished work is not proof yet");
+        Check(!proof["SQLite"].Claimed && !proof.ContainsKey("Kubernetes"), "proof: used but not claimed, no-map left out");
 
         // a new user
         var nu = Store.Starter(); nu.SetUp("Ada Lovelace", "ada@example.com", "", "London", "", "", "");
@@ -123,6 +133,8 @@ static class Tests
                 Check(e.status == "fill" || e.HasText, "data: empty entry " + e.title);
                 Check(Guard.Refuse(e.title, e.text) == null, "data: refused value in " + e.title);
             }
+            if (args.Length > 1 && File.Exists(args[1])) real.Resume = Tex.Blocks(File.ReadAllText(args[1]));
+            foreach (var p in JobCheck.Proof(real)) Console.WriteLine((p.Claimed ? "claimed  " : "unlisted ") + p.Done.Count + "  " + p.Skill + " -> " + p.Where);
             Console.WriteLine("data: " + real.entries.Count + " entries in " + names.Count + " categories");
             if (args.Length > 1 && File.Exists(args[1]))
                 Check(Tex.Blocks(File.ReadAllText(args[1])).All(x => x.text.Length > 0 && !x.text.Contains("\\")), "resume: every block has clean plain text");
