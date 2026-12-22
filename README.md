@@ -58,7 +58,9 @@ if a field cannot be read, nothing is shown. Settings has a list of apps to leav
 ## In the window
 
 - **How to use**: the short guide, with a box to practise in.
-- **Home**: days left, one-click copy, and **Can you prove it?**: each skill you claim, with the work that backs it. Skills with no proof come first.
+- **Home**: one question to practise, days left, your next steps, and one-click copy.
+- **Prove it**: each skill you claim, with the work that backs it. Skills with no proof come first.
+- **Revision notes**: any entry can have notes. The category then shows cards to revise, with questions and hidden answers.
 - **Needs you**: values that are missing or need checking.
 - **Applications**: mark one with "Use in templates" and `{company}` and `{role}` are filled in for you.
 - **Job check**: paste a job ad to compare its technical terms with your résumé. It matches words only.
