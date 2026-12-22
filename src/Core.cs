@@ -27,7 +27,7 @@ namespace Kontext
         public string status { get; set; }  // "" | "check" (sources disagree) | "fill" (missing)
         public bool pin { get; set; }       // shown on Home
 
-        [ScriptIgnore] public bool Live { get; set; } // read from resume/main.tex, not editable here
+        [ScriptIgnore] public bool Live { get; set; } // read from the résumé file, not editable here
         [ScriptIgnore] public bool NeedsYou { get { return status == "check" || status == "fill"; } }
         [ScriptIgnore] public string StatusLabel { get { return status == "fill" ? "FILL IN" : status == "check" ? "CHECK" : ""; } }
         [ScriptIgnore] public string Icon { get { return Icons.For(category); } }
@@ -35,6 +35,8 @@ namespace Kontext
         [ScriptIgnore] public string OneLine { get { return Regex.Replace(Shown, @"\s+", " ").Trim(); } }
         [ScriptIgnore] public bool IsLong { get { return Shown.Length > 230 || Shown.Count(c => c == '\n') > 3; } }
         [ScriptIgnore] public bool IsLink { get { return Regex.IsMatch(Shown, @"^https?://\S+$"); } }
+        public static bool TexOn = true;     // Settings: show LaTeX versions
+        [ScriptIgnore] public bool NoTex { get { return !TexOn; } }
         [ScriptIgnore] public bool HasText { get { return Shown.Length > 0; } }
 
         public string Value(bool latex)
@@ -68,10 +70,12 @@ namespace Kontext
         public bool rightClick { get; set; }
         public bool tabAccepts { get; set; }
         public string hotkey { get; set; }
+        public bool latex { get; set; }
+        public string resumePath { get; set; } // optional LaTeX résumé, read only
         public List<string> excluded { get; set; }
         public Settings()
         {
-            suggestions = true; rightClick = true; hotkey = "Ctrl+Shift+Space";
+            suggestions = true; rightClick = true; hotkey = "Ctrl+Shift+Space"; latex = true; resumePath = "";
             excluded = new List<string> { "KeePass", "KeePassXC", "1Password", "Bitwarden", "WindowsTerminal", "mstsc" };
         }
     }
@@ -98,7 +102,7 @@ namespace Kontext
         {
             var s = File.Exists(path)
                 ? new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Store>(File.ReadAllText(path, Encoding.UTF8))
-                : new Store { categories = { new Category { name = "Contact", group = "Quick fill", popup = true } } };
+                : Starter();
             if (s == null || s.categories == null || s.entries == null) throw new InvalidDataException("The file has no categories or entries.");
             s.applications = s.applications ?? new List<JobApp>();
             s.dates = s.dates ?? new List<DateItem>();
@@ -117,10 +121,47 @@ namespace Kontext
                 ",\n  \"dates\": " + rows(dates) + ",\n  \"applications\": " + rows(applications) + ",\n  \"entries\": " + rows(entries) + "\n}\n";
             // Undo the serializer's \\u0026-style escapes for readability; "\\\\" pairs are matched first so real backslashes survive.
             json = Regex.Replace(json, @"\\\\|\\u00(26|27|3c|3e)", m => m.Groups[1].Success ? ((char)Convert.ToInt32(m.Groups[1].Value, 16)).ToString() : m.Value);
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
+            var dir = Path.GetDirectoryName(FilePath);
+            if (!Directory.Exists(dir))
+            {
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(Path.Combine(dir, ".gitignore"), "*\n"); // some people keep their whole user folder in git
+            }
             var tmp = FilePath + ".tmp";
             File.WriteAllText(tmp, json, new UTF8Encoding(false));
             if (File.Exists(FilePath)) File.Replace(tmp, FilePath, FilePath + ".bak"); else File.Move(tmp, FilePath);
+        }
+
+        // What a new user starts with: categories only. Their own values come from the setup form.
+        public static Store Starter()
+        {
+            var s = new Store();
+            foreach (var g in new[] { "Quick fill:Email,Phone,Name & personal,Address,Links,Form answers", "My record:Education,Experience,Projects,Skills", "Write:Bios,Cover letter,Messages" })
+                foreach (var n in g.Split(':')[1].Split(',')) s.categories.Add(new Category { name = n, group = g.Split(':')[0], popup = true });
+            s.settings.latex = false;
+            return s;
+        }
+
+        // Fills a new store from the setup form. Whatever was left blank is marked as missing.
+        public void SetUp(string name, string email, string phone, string city, string linkedin, string website, string bio)
+        {
+            Action<string, string, string, string, bool> add = (c, t, v, k, pin) =>
+                entries.Add(new Entry { category = c, title = t, text = (v ?? "").Trim(), keys = k, pin = pin, status = string.IsNullOrWhiteSpace(v) ? "fill" : "" });
+            var parts = (name ?? "").Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            add("Email", "Main email", email, "email, e-mail, email address, mail, e-mail-adresse, contact email", true);
+            add("Phone", "Phone", phone, "phone, phone number, mobile, mobile number, telephone, telefon, telefonnummer, handynummer, contact number", true);
+            add("Name & personal", "Full name", name, "name, full name, your name, vollständiger name, candidate name", true);
+            // Only a two-word name splits safely; anything longer is left for its owner to fill in.
+            add("Name & personal", "First name", parts.Length == 2 ? parts[0] : "", "first name, given name, vorname, forename", false);
+            add("Name & personal", "Last name", parts.Length == 2 ? parts[1] : "", "last name, surname, family name, nachname, familienname", false);
+            add("Address", "City", city, "city, town, stadt, ort, location, current location, wohnort", true);
+            add("Address", "Street address", "", "address, street, street address, address line 1, straße, strasse, adresse, anschrift", false);
+            add("Address", "Postal code", "", "zip, zip code, postal code, postcode, pin code, plz, postleitzahl", false);
+            add("Address", "Country", "", "country, land, country of residence", false);
+            add("Links", "LinkedIn", linkedin, "linkedin, linkedin profile, linkedin url", true);
+            add("Links", "Website", website, "portfolio, website, personal website, github, webseite, homepage, url", true);
+            add("Bios", "One-line bio", bio, "bio, tagline, headline, about you, short bio, summary, about yourself", true);
+            add("Messages", "Follow up", "Hello {company} team,\n\nI applied for the {role} role and would like to ask whether there is any news. I am still very interested.\n\nKind regards" + (string.IsNullOrWhiteSpace(name) ? "" : "\n" + name.Trim()), "follow up", false);
         }
 
         public IEnumerable<Entry> All { get { return entries.Concat(Resume); } }
@@ -329,7 +370,7 @@ namespace Kontext
                     {
                         category = Store.ResumeCategory, Live = true, status = "",
                         title = titled ? section + ": " + ToPlain(name.Groups[1].Value) : section,
-                        text = ToPlain(part), tex = part.Trim(), keys = "resume cv latex overleaf", note = "Live from resume/main.tex"
+                        text = ToPlain(part), tex = part.Trim(), keys = "resume cv latex overleaf", note = "Live from your résumé file"
                     });
                 }
             }
@@ -341,7 +382,7 @@ namespace Kontext
     public static class Icons
     {
         static readonly Dictionary<string, string> map = new Dictionary<string, string> {
-            { "Home", "\uE80F" }, { "Needs you", "\uE7C1" }, { "Applications", "\uE8FD" }, { "Job check", "\uE9D9" }, { "Settings", "\uE713" },
+            { "Home", "\uE80F" }, { "Needs you", "\uE7C1" }, { "Applications", "\uE8FD" }, { "Job check", "\uE9D9" }, { "Settings", "\uE713" }, { "How to use", "\uE897" },
             { "Email", "\uE715" }, { "Phone", "\uE717" }, { "Name & personal", "\uE77B" }, { "Address", "\uE707" }, { "Links", "\uE71B" }, { "Form answers", "\uE70F" },
             { "Education", "\uE7BE" }, { "Experience", "\uE821" }, { "Projects", "\uE943" }, { "Research papers", "\uE8F1" }, { "Open source", "\uE72D" }, { "Skills", "\uEA80" }, { "Certificates & extras", "\uEB95" },
             { "Bios", "\uE779" }, { "Cover letter", "\uE7C3" }, { "Messages", "\uE8BD" }, { "LaTeX blocks", "\uE8D2" }, { "Résumé source", "\uE8A5" },

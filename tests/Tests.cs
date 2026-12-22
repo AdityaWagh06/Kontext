@@ -87,6 +87,14 @@ static class Tests
         var links = JobCheck.Proof(pr);
         Check(links.Count == 2 && links.All(l => l.Key == "Tool") && links.Any(l => l.Value == "React"), "map: merged by name, notes ignored");
 
+        // a new user
+        var nu = Store.Starter(); nu.SetUp("Ada Lovelace", "ada@example.com", "", "London", "", "", "");
+        Check(nu.entries.All(x => nu.categories.Any(c => c.name == x.category)), "starter: categories exist");
+        Check(nu.entries.All(x => x.HasText != (x.status == "fill")), "starter: blanks are marked");
+        Check(Search.ForLabel(nu.All, "Vorname")[0].text == "Ada" && Search.ForLabel(nu.All, "E-mail address *")[0].text == "ada@example.com", "starter: labels find values");
+        nu = Store.Starter(); nu.SetUp("Ada King Lovelace", "", "", "", "", "", "");
+        Check(nu.entries.First(x => x.title == "Last name").status == "fill", "starter: a long name is not split by guess");
+
         // data file round trip
         var dir = Path.Combine(Path.GetTempPath(), "kontext-test-" + Guid.NewGuid().ToString("N"));
         try
@@ -95,7 +103,7 @@ static class Tests
             s.entries[0].text = "ä \"q\" <b> & \\u0026 'x'\nline";
             s.Save(); s.Save();
             var back = Store.Load(s.FilePath);
-            Check(back.entries.Count == s.entries.Count && back.entries[0].text == s.entries[0].text, "file: round trip");
+            Check(File.Exists(Path.Combine(dir, ".gitignore")) && back.entries.Count == s.entries.Count && back.entries[0].text == s.entries[0].text, "file: round trip");
             Check(back.Active.company == "Bosch" && File.Exists(s.FilePath + ".bak"), "file: applications and backup");
             File.WriteAllText(s.FilePath, "{ broken");
             var threw = false;
