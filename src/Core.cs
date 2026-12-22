@@ -423,7 +423,7 @@ namespace Kontext
     public static class Icons
     {
         static readonly Dictionary<string, string> map = new Dictionary<string, string> {
-            { "Home", "\uE80F" }, { "Needs you", "\uE7C1" }, { "Applications", "\uE8FD" }, { "Job check", "\uE9D9" }, { "Settings", "\uE713" }, { "How to use", "\uE897" },
+            { "Home", "\uE80F" }, { "Needs you", "\uE7C1" }, { "Applications", "\uE8FD" }, { "Job check", "\uE9D9" }, { "Prove it", "\uE73E" }, { "Settings", "\uE713" }, { "How to use", "\uE897" },
             { "Email", "\uE715" }, { "Phone", "\uE717" }, { "Name & personal", "\uE77B" }, { "Address", "\uE707" }, { "Links", "\uE71B" }, { "Form answers", "\uE70F" },
             { "Education", "\uE7BE" }, { "Experience", "\uE821" }, { "Projects", "\uE943" }, { "Research papers", "\uE8F1" }, { "Open source", "\uE72D" }, { "Skills", "\uEA80" }, { "Certificates & extras", "\uEB95" },
             { "Bios", "\uE779" }, { "Cover letter", "\uE7C3" }, { "Messages", "\uE8BD" }, { "LaTeX blocks", "\uE8D2" }, { "Résumé source", "\uE8A5" },

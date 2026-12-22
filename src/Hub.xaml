@@ -48,15 +48,21 @@
     <Border Grid.Column="1" BorderBrush="#1C1C1C" BorderThickness="1,0,0,0" Margin="10,0,0,0"><Grid x:Name="Pages">
 
       <ScrollViewer x:Name="PageHome" VerticalScrollBarVisibility="Auto" Padding="30,24,30,30"><StackPanel MaxWidth="1240">
-        <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <StackPanel><TextBlock x:Name="Who" FontFamily="{StaticResource Display}" FontSize="54" FontWeight="SemiBold" Margin="-3,-8,0,0"/><TextBlock x:Name="Tagline" Style="{StaticResource P}" FontSize="15" Margin="0,2,20,0"/></StackPanel>
-          <WrapPanel x:Name="Days" Grid.Column="1" VerticalAlignment="Bottom"/></Grid>
-        <k:Runway x:Name="Run" Height="96" Margin="0,18,0,0"/>
-        <TextBlock Text="Copy in one click" Style="{StaticResource H2}"/>
-        <ItemsControl x:Name="Pins"><ItemsControl.ItemsPanel><ItemsPanelTemplate><k:Columns MinWidthPerItem="250" Gap="10"/></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate>
-          <Button Tag="copy" Style="{StaticResource Tile}" ToolTip="{Binding Shown}"><DockPanel><TextBlock Text="{Binding Icon}" FontFamily="{StaticResource Icon}" FontSize="16" Foreground="{StaticResource Accent}" Margin="0,0,13,0" VerticalAlignment="Center"/><StackPanel><TextBlock Text="{Binding title}" FontSize="12" Foreground="{StaticResource Dim}"/><TextBlock Text="{Binding OneLine}" FontSize="13.5" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/></StackPanel></DockPanel></Button></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-        <StackPanel x:Name="ProofBox"><TextBlock Text="Can you prove it?" Style="{StaticResource H2}" Margin="0,26,0,2"/>
-          <TextBlock Style="{StaticResource P}" Margin="0,0,0,12" Text="Each skill you claim, checked against your projects, jobs, papers and open source. Click one to see the work."/>
+        <TextBlock x:Name="Today" FontSize="13" Foreground="{StaticResource Accent}"/>
+        <TextBlock x:Name="Who" FontFamily="{StaticResource Display}" FontSize="40" FontWeight="SemiBold" Margin="-2,0,0,18" TextWrapping="Wrap"/>
+        <Grid MinHeight="290"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="270"/></Grid.ColumnDefinitions>
+          <Border x:Name="HomeQuiz"/>
+          <k:Glow Grid.Column="1" Fill="#050505" Radius="18" Margin="12,0,0,0"><DockPanel Margin="20,20,20,18">
+            <StackPanel x:Name="Dates2" DockPanel.Dock="Bottom" Margin="0,14,0,0"/><k:WeekRing x:Name="Ring" MinHeight="150"/></DockPanel></k:Glow></Grid>
+        <ItemsControl x:Name="Bento" Margin="0,12,0,0"><ItemsControl.ItemsPanel><ItemsPanelTemplate><k:Columns MinWidthPerItem="330" Gap="12"/></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
+        <TextBlock Text="Quick copy" Style="{StaticResource H2}"/>
+        <ItemsControl x:Name="Pins"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate>
+          <Button Tag="copy" Style="{StaticResource Pill}" ToolTip="{Binding Shown}" AutomationProperties.Name="{Binding title}"><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding Icon}" FontFamily="{StaticResource Icon}" FontSize="13" Foreground="{StaticResource Accent}" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="{Binding title}" FontSize="13"/></StackPanel></Button></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+      </StackPanel></ScrollViewer>
+
+      <ScrollViewer x:Name="PageProof" VerticalScrollBarVisibility="Auto" Padding="34,26,34,30"><StackPanel MaxWidth="1100">
+        <TextBlock Text="Can you prove it?" Style="{StaticResource H1}"/>
+        <TextBlock x:Name="ProofNote" Style="{StaticResource P}" Margin="0,3,0,16"/>
           <ItemsControl x:Name="Proof"><ItemsControl.ItemsPanel><ItemsPanelTemplate><k:Columns MinWidthPerItem="440" Gap="12"/></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate>
             <k:Glow Fill="#050505" Radius="12"><StackPanel Margin="18,15,14,14">
               <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding Skills.Count}" Foreground="{StaticResource Accent}" FontSize="15" FontWeight="SemiBold"/><TextBlock Text="{Binding Head}" FontSize="15" FontWeight="SemiBold"/></DockPanel>
@@ -64,10 +70,7 @@
               <ItemsControl ItemsSource="{Binding Skills}"><ItemsControl.ItemTemplate><DataTemplate>
                 <Button AutomationProperties.Name="{Binding Skill}" Style="{StaticResource Quiet}" HorizontalContentAlignment="Stretch" Padding="8,5" Margin="-8,0,0,0" ToolTip="{Binding Where}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition/></Grid.ColumnDefinitions>
                   <TextBlock Text="{Binding Skill}" Foreground="{StaticResource Ink}" FontSize="13.5"/><TextBlock Grid.Column="1" Text="{Binding Where}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/></Grid></Button></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-            </StackPanel></k:Glow></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel>
-        <TextBlock x:Name="NeedsHead" Style="{StaticResource H2}"/>
-        <ItemsControl x:Name="Needs" ItemTemplate="{StaticResource Row}"/>
-      </StackPanel></ScrollViewer>
+            </StackPanel></k:Glow></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel></ScrollViewer>
 
       <DockPanel x:Name="PageCards" Margin="24,26,14,0">
         <DockPanel DockPanel.Dock="Top" Margin="10,0,20,14"><Button x:Name="Add" DockPanel.Dock="Right" Content="Add entry" Style="{StaticResource Primary}" VerticalAlignment="Center"/>

@@ -415,7 +415,7 @@ namespace Kontext
     class Hub
     {
         readonly App app; public readonly Window Window; readonly ListBox nav; readonly TextBox find;
-        readonly string[] pages = { "PageHome", "PageCards", "PageApps", "PageJob", "PageSettings", "PageHelp", "PageStories", "PageStory" };
+        readonly string[] pages = { "PageHome", "PageCards", "PageApps", "PageJob", "PageSettings", "PageHelp", "PageStories", "PageStory", "PageProof" };
         public const string HelpPage = "How to use";
         const string NeedsPage = "Needs you";
         static readonly string[] Statuses = { "To research", "Preparing", "Applied", "Interview", "Offer", "Rejected", "Closed" };
@@ -464,7 +464,7 @@ namespace Kontext
         {
             var s = app.Store; var needs = s.entries.Count(e => e.NeedsYou);
             var list = new List<NavItem> { new NavItem { Name = "Home", Page = "Home" }, new NavItem { Name = NeedsPage, Page = NeedsPage, Count = needs.ToString(), Warn = needs > 0 },
-                new NavItem { Name = "Applications", Page = "Applications", Count = s.applications.Count.ToString() }, new NavItem { Name = "Job check", Page = "Job check" }, new NavItem { Name = "Settings", Page = "Settings" }, new NavItem { Name = HelpPage, Page = HelpPage } };
+                new NavItem { Name = "Applications", Page = "Applications", Count = s.applications.Count.ToString() }, new NavItem { Name = "Job check", Page = "Job check" }, new NavItem { Name = "Prove it", Page = "Prove it" }, new NavItem { Name = "Settings", Page = "Settings" }, new NavItem { Name = HelpPage, Page = HelpPage } };
             foreach (var g in s.categories.GroupBy(c => c.group))
             {
                 list.Add(new NavItem { Name = g.Key, Header = true });
@@ -484,6 +484,7 @@ namespace Kontext
             else if (p == "Job check") { CheckJob(); Only("PageJob"); }
             else if (p == "Settings") Only("PageSettings");
             else if (p == HelpPage) Help();
+            else if (p == "Prove it") ShowProof();
             else if (p == NeedsPage) Cards(NeedsPage, "Values that are still missing or need checking.", s.entries.Where(e => e.NeedsYou));
             else
             {
@@ -642,30 +643,109 @@ namespace Kontext
             Window.Dispatcher.BeginInvoke(new Action(() => Get<TextBox>("Practice").Focus()), DispatcherPriority.Input);
         }
 
-        void Home()
+        void ShowProof()
         {
-            var s = app.Store;
-            Func<string, string> val = t => s.entries.Where(e => e.title == t).Select(e => e.text).FirstOrDefault() ?? "";
-            Get<TextBlock>("Who").Text = val("Full name"); Get<TextBlock>("Tagline").Text = val("One-line bio");
-            var days = Get<WrapPanel>("Days"); days.Children.Clear();
-            var proof = JobCheck.Proof(s);
-            Action<int, string> figure = (n, label) => { if (n > 0) days.Children.Add(Figure(n.ToString(), label)); };
-            figure(s.In("Research papers").Count(e => e.HasText && e.title != "All papers, one line"), "papers");
-            figure(s.In("Open source").Sum(e => PrCount(e.title)), "merged PRs");
-            figure(s.applications.Count(a => a.status == "Applied" || a.status == "Interview" || a.status == "Offer"), "live applications");
-            Get<FrameworkElement>("ProofBox").Visibility = proof.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            Get<FrameworkElement>("Run").Visibility = s.dates.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            Get<Runway>("Run").Set(s.dates);
+            var proof = JobCheck.Proof(app.Store);
+            Get<TextBlock>("ProofNote").Text = proof.Count > 0 ? "Each skill you claim, checked against your projects, jobs, papers and open source. Click one to see the work." : "Add your skills and your projects first. Then this page shows which work backs which skill.";
             var groups = new[] {
                 new { Head = "Get ready for these", Note = "You claim them, but no finished work names them.", Skills = proof.Where(p => p.Claimed && p.Done.Count == 0).ToList() },
                 new { Head = "Well proven", Note = "Two or more finished pieces of work. Lead with these.", Skills = proof.Where(p => p.Claimed && p.Done.Count > 1).OrderByDescending(p => p.Done.Count).ToList() },
                 new { Head = "One example", Note = "Know this one well: it is all you can point to.", Skills = proof.Where(p => p.Claimed && p.Done.Count == 1).ToList() },
                 new { Head = "Used, but not in your skills", Note = "Your work names them. Add the ones you can talk about.", Skills = proof.Where(p => !p.Claimed).OrderByDescending(p => p.Done.Count).ToList() } };
             Get<ItemsControl>("Proof").ItemsSource = groups.Where(g => g.Skills.Count > 0).ToList();
+            Only("PageProof");
+        }
+
+        // ---- home
+        void Home()
+        {
+            var s = app.Store; var hour = DateTime.Now.Hour;
+            var name = (s.entries.Where(e => e.title == "First name" && e.HasText).Concat(s.entries.Where(e => e.title == "Full name" && e.HasText)).Select(e => e.text).FirstOrDefault() ?? "").Trim().Split(' ')[0];
+            Get<TextBlock>("Today").Text = DateTime.Now.ToString("dddd, d MMMM", System.Globalization.CultureInfo.InvariantCulture);
+            Get<TextBlock>("Who").Text = (hour < 5 ? "Working late" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening") + (name == "" ? "" : ", " + name);
+
+            Get<Border>("HomeQuiz").Child = QuizCard(Story.Questions(s.entries), true)
+                ?? Tell("Practise here", "Write revision notes for a project, with questions they may ask. Kontext then asks you one each time you come back.", null, "Open Projects", () => Go("cat:Projects"));
+
+            var dates = s.dates.Select(d => { DateTime t; return new { d.label, ok = DateTime.TryParse(d.date, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out t), t }; }).Where(d => d.ok && d.t >= DateTime.Today).OrderBy(d => d.t).ToList();
+            var ring = Get<WeekRing>("Ring"); var under = Get<StackPanel>("Dates2"); under.Children.Clear();
+            ring.Visibility = dates.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (dates.Count > 0)
+            {
+                var main = dates.Last(); ring.Set((int)(main.t - DateTime.Today).TotalDays); // the last date is the goal, the others are stops on the way
+                under.Children.Add(Middle(Words(main.label, 14, "Ink", 0)));
+                foreach (var d in dates.Take(dates.Count - 1).Take(2)) under.Children.Add(Middle(Words(d.label + ": " + (int)(d.t - DateTime.Today).TotalDays + " days", 12.5, "Dim", 1)));
+            }
+            else { under.Children.Add(Words("Counting down to something?", 15, "Ink", 0)); under.Children.Add(Words("Add a date in Settings and it shows here.", 13, "Dim", 4)); under.Children.Add(Act("Open Settings", null, () => Go("Settings"))); }
+
+            var bento = Get<ItemsControl>("Bento"); bento.Items.Clear();
+            var proof = JobCheck.Proof(s).Where(p => p.Claimed).ToList(); int strong = proof.Count(p => p.Done.Count > 1), one = proof.Count(p => p.Done.Count == 1), none = proof.Count - strong - one;
+            if (proof.Count > 0)
+            {
+                var p = new StackPanel(); p.Children.Add(Bar(new[] { strong, one, none }, new[] { "#5CE1E6", "#2A7F83", "#FFB454" }));
+                p.Children.Add(Words(strong + " well proven,  " + one + " with one example,  " + none + " with no finished work", 13, "Dim", 10));
+                if (none > 0) p.Children.Add(Words("Get ready for: " + string.Join(", ", proof.Where(x => x.Done.Count == 0).Take(6).Select(x => x.Skill)), 13.5, "Ink", 6));
+                bento.Items.Add(Tell("Skills you can prove", null, p, "See each skill", () => Go("Prove it"), strong + one + " of " + proof.Count));
+            }
+            else bento.Items.Add(Tell("Skills you can prove", "Add your skills and projects. Kontext shows which work backs which skill.", null, "Add skills", () => Go("cat:Skills")));
+
+            var open = s.applications.Where(a => a.status != "Rejected" && a.status != "Closed").ToList();
+            var jobs = new StackPanel();
+            foreach (var a in open.OrderByDescending(a => a.active).ThenByDescending(a => Array.IndexOf(Statuses, a.status)).Take(3))
+                jobs.Children.Add(Pair(string.IsNullOrWhiteSpace(a.company) ? "No company yet" : a.company, string.IsNullOrWhiteSpace(a.next) ? a.status : a.next));
+            bento.Items.Add(Tell("Applications", open.Count == 0 ? "Nothing here yet. Add the first company you like." : open.All(a => a.status == "To research") ? "None sent yet. Pick one and write its next step." : null, jobs, "Open applications", () => Go("Applications"), open.Count == 0 ? null : open.Count.ToString()));
+
+            var stories = s.entries.Where(e => !string.IsNullOrWhiteSpace(e.story)).ToList(); var merged = s.In("Open source").Sum(e => PrCount(e.title));
+            if (stories.Count > 0)
+            {
+                var p = new StackPanel { Margin = new Thickness(-9, 2, 0, 0) };
+                foreach (var x in stories.OrderBy(e => random.Next()).Take(3))
+                {
+                    var e = x; var b = Act("", "Quiet", () => { page = "cat:" + e.category; OpenStory(e); }); b.Content = Pair(e.title, Story.Part(e, "In one line")); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.Margin = new Thickness(0);
+                    System.Windows.Automation.AutomationProperties.SetName(b, e.title); p.Children.Add(b);
+                }
+                bento.Items.Add(Tell("Revise in two minutes", null, p, "See all", () => Go("cat:" + stories[0].category), merged > 0 ? merged + " merged PRs" : null));
+            }
+
+            var needs = s.entries.Where(e => e.NeedsYou).OrderBy(e => e.status == "check" ? 0 : 1).ToList(); var todo = new StackPanel();
+            foreach (var e in needs.Take(3)) todo.Children.Add(Pair(e.title, e.status == "fill" ? "Fill in" : string.IsNullOrWhiteSpace(e.note) ? "Check" : e.note));
+            bento.Items.Add(Tell("Needs you", needs.Count == 0 ? "Everything is filled in." : null, todo, needs.Count == 0 ? null : "Fix them", () => Go(NeedsPage), needs.Count == 0 ? null : needs.Count.ToString()));
             Get<ItemsControl>("Pins").ItemsSource = s.entries.Where(e => e.pin && e.HasText).ToList();
-            var needs = s.entries.Where(e => e.NeedsYou).ToList();
-            Get<TextBlock>("NeedsHead").Text = needs.Count == 0 ? "Everything is filled in" : "Needs you: " + needs.Count + ". First few:";
-            Get<ItemsControl>("Needs").ItemsSource = needs.OrderBy(e => e.status == "check" ? 0 : 1).Take(5).ToList();
+        }
+
+        void Go(string p) { if (p.StartsWith("cat:") && app.Store.categories.All(c => c.name != p.Substring(4))) p = "cat:" + app.Store.categories[0].name; ShowPage(p); }
+
+        // A home card: heading, a figure on the right, text, content, and one button at the bottom.
+        Glow Tell(string head, string text, UIElement content, string button, Action act, string figure = null)
+        {
+            var p = new DockPanel { Margin = new Thickness(22, 18, 22, 18), LastChildFill = false }; var top = new DockPanel();
+            if (figure != null) { var f = new TextBlock { Text = figure, FontSize = 21, FontWeight = FontWeights.SemiBold, Foreground = Res("Ink"), FontFamily = (FontFamily)Application.Current.Resources["Display"], VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(f, Dock.Right); top.Children.Add(f); }
+            top.Children.Add(new TextBlock { Text = head, FontSize = 14, Foreground = Res("Dim"), VerticalAlignment = VerticalAlignment.Center });
+            foreach (var x in new[] { top, text == null ? null : Words(text, 15, "Ink", 8), content }) if (x != null) { DockPanel.SetDock(x, Dock.Top); p.Children.Add(x); }
+            if (button != null) { var b = Act(button, null, act); b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 14, 0, 0); DockPanel.SetDock(b, Dock.Bottom); p.Children.Add(b); }
+            var g = Card(p, "#050505"); g.Radius = 18; return g;
+        }
+
+        static TextBlock Middle(TextBlock t) { t.TextAlignment = TextAlignment.Center; return t; }
+
+        Grid Pair(string left, string right)
+        {
+            var g = new Grid { Margin = new Thickness(0, 5, 0, 3) }; g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(148) }); g.ColumnDefinitions.Add(new ColumnDefinition());
+            var a = new TextBlock { Text = left, FontSize = 14, Foreground = Res("Ink"), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 12, 0) }; var b = new TextBlock { Text = right, FontSize = 13, Foreground = Res("Dim"), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(b, 1); g.Children.Add(a); g.Children.Add(b); return g;
+        }
+
+        static Grid Bar(int[] parts, string[] colors)
+        {
+            var g = new Grid { Height = 10, Margin = new Thickness(0, 14, 0, 0) };
+            for (var i = 0; i < parts.Length; i++)
+            {
+                if (parts[i] == 0) continue;
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(parts[i], GridUnitType.Star) });
+                var b = new Border { CornerRadius = new CornerRadius(5), Background = (Brush)new BrushConverter().ConvertFromString(colors[i]), Margin = new Thickness(0, 0, 4, 0) };
+                Grid.SetColumn(b, g.ColumnDefinitions.Count - 1); g.Children.Add(b);
+            }
+            return g;
         }
 
         // "tool #12" is one, "tool #75–#78" is four.
@@ -673,14 +753,6 @@ namespace Kontext
         {
             var n = System.Text.RegularExpressions.Regex.Matches(title, @"#(\d+)").Cast<System.Text.RegularExpressions.Match>().Select(m => int.Parse(m.Groups[1].Value)).ToList();
             return n.Count == 2 && title.Contains("–") ? n[1] - n[0] + 1 : n.Count;
-        }
-
-        static UIElement Figure(string big, string label)
-        {
-            var p = new StackPanel { Margin = new Thickness(34, 0, 0, 0) };
-            p.Children.Add(new TextBlock { Text = big, FontSize = 38, FontWeight = FontWeights.Light, FontFamily = (FontFamily)Application.Current.Resources["Display"], HorizontalAlignment = HorizontalAlignment.Right });
-            p.Children.Add(new TextBlock { Text = label, FontSize = 12.5, Foreground = (Brush)Application.Current.Resources["Dim"], HorizontalAlignment = HorizontalAlignment.Right });
-            return p;
         }
 
         void RowButton(object o, RoutedEventArgs e)

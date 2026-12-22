@@ -1,4 +1,4 @@
-// Drawn parts of the hub: light that follows the pointer, and the timeline.
+// Drawn parts of the hub: light that follows the pointer, and the ring of weeks.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -104,42 +104,32 @@ namespace Kontext
         }
     }
 
-    // Today to the last date in the data file, one tick per week.
-    public class Runway : FrameworkElement
+    // Weeks left as a ring: 52 marks for a year, one lit for each week still to go.
+    public class WeekRing : FrameworkElement
     {
-        List<KeyValuePair<DateTime, string>> marks = new List<KeyValuePair<DateTime, string>>();
+        public static readonly DependencyProperty SweepProperty = DependencyProperty.Register("Sweep", typeof(double), typeof(WeekRing), new FrameworkPropertyMetadata(1.0, FrameworkPropertyMetadataOptions.AffectsRender));
+        int days = -1;
 
-        public void Set(IEnumerable<DateItem> dates)
+        public void Set(int daysLeft)
         {
-            marks.Clear();
-            foreach (var d in dates)
-            {
-                DateTime t;
-                if (DateTime.TryParse(d.date, CultureInfo.InvariantCulture, DateTimeStyles.None, out t) && t >= DateTime.Today) marks.Add(new KeyValuePair<DateTime, string>(t, d.label));
-            }
-            marks = marks.OrderBy(m => m.Key).ToList(); InvalidateVisual();
+            if (days == daysLeft) return;
+            days = daysLeft; InvalidateVisual();
+            if (Motion.On) BeginAnimation(SweepProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(700)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
         }
 
         protected override void OnRender(DrawingContext d)
         {
-            if (marks.Count == 0 || ActualWidth < 200) return;
-            var white = Motion.Ink(255, Colors.White); var dim = Motion.Ink(255, Color.FromRgb(0x9A, 0x9A, 0x9A)); var accent = Motion.Ink(255, Motion.Accent);
-            var total = Math.Max(1, (marks.Last().Key - DateTime.Today).TotalDays); var w = ActualWidth - 8; const double y = 48;
-            var sweep = new LinearGradientBrush(Motion.Accent, Color.FromRgb(0x26, 0x26, 0x26), 0);
-            d.DrawRectangle(sweep, null, new Rect(4, y - .75, w, 1.5));
-            for (var day = 0; day <= total; day += 7) d.DrawRectangle(Motion.Ink(70, Colors.White), null, new Rect(4 + w * day / total, y - 4, 1, 8));
-            d.DrawEllipse(Motion.Ink(50, Motion.Accent), null, new Point(4, y), 9, 9); d.DrawEllipse(accent, null, new Point(4, y), 4, 4);
-            d.DrawText(Motion.Text("Today", 12.5, accent, FontWeights.SemiBold), new Point(0, y + 14));
-            for (var i = 0; i < marks.Count; i++)
+            if (days < 0 || ActualWidth < 40) return;
+            var c = new Point(ActualWidth / 2, ActualHeight / 2); var r = Math.Min(ActualWidth, ActualHeight) / 2 - 2; var sweep = (double)GetValue(SweepProperty);
+            var lit = Math.Min(52, (int)Math.Ceiling(days / 7.0)) * sweep;
+            for (var i = 0; i < 52; i++)
             {
-                var x = 4 + w * (marks[i].Key - DateTime.Today).TotalDays / total;
-                d.DrawEllipse(Brushes.Black, Motion.Line(accent, 2), new Point(x, y), 5, 5);
-                var days = (int)(marks[i].Key - DateTime.Today).TotalDays;
-                var a = Motion.Text(days + (days == 1 ? " day" : " days"), 17, white, FontWeights.SemiBold); var b = Motion.Text(marks[i].Value + ", " + marks[i].Key.ToString("d MMM", CultureInfo.InvariantCulture), 12.5, dim, FontWeights.Normal);
-                var up = (marks.Count - 1 - i) % 2 == 1; // neighbours alternate above and below the line
-                Func<FormattedText, double> left = t => Math.Max(0, Math.Min(ActualWidth - t.Width, x + 5 - t.Width));
-                d.DrawText(a, new Point(left(b) + b.Width - a.Width, up ? 0 : y + 10)); d.DrawText(b, new Point(left(b), up ? 22 : y + 31));
+                var t = i / 52.0 * 2 * Math.PI - Math.PI / 2; var on = i < lit; var dir = new Vector(Math.Cos(t), Math.Sin(t));
+                var pen = new Pen(on ? Motion.Ink((byte)(255 - 120 * i / 52), Motion.Accent) : Motion.Ink(255, Color.FromRgb(0x24, 0x24, 0x24)), 3) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+                d.DrawLine(pen, c + dir * (r - (on ? 13 : 9)), c + dir * r);
             }
+            var n = Motion.Text(days.ToString(CultureInfo.InvariantCulture), r * .62, Motion.Ink(255, Colors.White), FontWeights.SemiBold); var l = Motion.Text(days == 1 ? "day" : "days", 13, Motion.Ink(255, Color.FromRgb(0x9A, 0x9A, 0x9A)), FontWeights.Normal);
+            d.DrawText(n, new Point(c.X - n.Width / 2, c.Y - n.Height / 2 - 8)); d.DrawText(l, new Point(c.X - l.Width / 2, c.Y + n.Height / 2 - 14));
         }
     }
 }
