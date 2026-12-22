@@ -58,7 +58,7 @@ if a field cannot be read, nothing is shown. Settings has a list of apps to leav
 ## In the window
 
 - **How to use**: the short guide, with a box to practise in.
-- **Home**: days left, one-click copy, and a map of which work uses which skill.
+- **Home**: days left, one-click copy, and **Can you prove it?**: each skill you claim, with the work that backs it. Skills with no proof come first.
 - **Needs you**: values that are missing or need checking.
 - **Applications**: mark one with "Use in templates" and `{company}` and `{role}` are filled in for you.
 - **Job check**: paste a job ad to compare its technical terms with your résumé. It matches words only.
@@ -72,7 +72,7 @@ Saved in `%APPDATA%\Kontext\context.json`. The previous version is kept as `cont
 It is **not backed up** for you: use **Save a backup** in Settings now and then. A backup holds your personal details, so keep it private.
 If a `data\context.json` file sits next to `Kontext.exe`, that one is used instead. This is the portable mode.
 Do not store passwords, card numbers or government IDs; the editor refuses what it recognises.
-The key `no-map` keeps an entry off the map and out of the job check.
+The key `no-map` keeps an entry out of the proof list and the job check.
 
 ## Limits
 
